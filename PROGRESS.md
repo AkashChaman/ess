@@ -8,7 +8,7 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 - [x] 0.2 — ER diagram & API contract draft (/docs/er-diagram.md, /docs/api-contract.md)
 
 ## Phase 1 — Foundation: Schema, Auth, Project Shell (Week 3-4)
-- [ ] 1.1 — Prisma schema (single source of truth) + initial migration + /docs/schema-summary.md
+- [x] 1.1 — Prisma schema (single source of truth) + initial migration + /docs/schema-summary.md
 - [ ] 1.2 — FastAPI project structure & DB access layer (models, schemas, empty routers, /health, /docs)
 - [ ] 1.3 — Authentication & RBAC middleware (AUTH-01 to AUTH-05) — login, refresh, lockout, forgot/reset password, must_change_password, require_role dependency, Pytest coverage
 - [ ] 1.4 — Next.js shell, routing, and auth integration (layout, navbar/sidebar, /login, AuthContext, route guards, React Query client, Tailwind tokens)
@@ -63,6 +63,15 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 
 ## Open Questions (blocking, business-behavior ambiguities)
 (None yet — will be raised here and to the user directly if encountered.)
+
+### Task 1.1
+- Provisioned a local PostgreSQL 18 (Homebrew) database (`ess_portal`, role `ess_user`, `CREATEDB` granted so Prisma can create its shadow DB for `migrate dev`). `prisma/.env` set to point at it.
+- Wrote the full `prisma/schema.prisma`: all 11 entities from `/docs/er-diagram.md` (10 PRD entities + the `RequestStatus`/etc. enums), `cuid()` PKs, `snake_case` column mapping via `@map`/`@@map`, all indexes and unique constraints called out in the ER diagram doc (`Employee.email`, `Attendance.[employee_id, date]` unique, `LeaveRequest.[employee_id, status]`, `Payslip.[employee_id, pay_period]` unique, `LeaveBalance.[employee_id, leave_type_id, year]` unique).
+- Prisma 7's `datasource.url` moved out of `schema.prisma` into `prisma.config.ts` (a breaking change from the version the task prompt assumed) — `prisma.config.ts` already reads `DATABASE_URL` from env via `dotenv/config`, so this is a transparent equivalent, not a scope change.
+- Two small additions beyond the PRD's literal field list, on top of what `/docs/er-diagram.md` already flagged: `LeaveRequest.days_count` (stores the precomputed weekend/holiday-excluded day count so balance math is auditable against what was actually deducted, instead of recomputing on every read) and `decided_at` on `LeaveRequest`/`RegularizationRequest` (timestamp for when an approval/rejection happened — needed for any audit/notification ordering later). Both are implementation defaults, logged here and in `/docs/schema-summary.md`.
+- `LeaveBalance.remaining` is deliberately **not** a stored column — derived as `allocated - used` at query time, matching the PRD's own phrasing for `GET /leave/balance` ("computed from LeaveBalance").
+- `npx prisma migrate dev --name init` applied cleanly: 11 tables, 17 foreign keys, confirmed via `psql \dt` and a migration SQL line count. `npx prisma generate` succeeded (client output gitignored, per `prisma/.gitignore`).
+- `/docs/schema-summary.md` documents every table/column for the FastAPI team building Task 1.2's SQLAlchemy models, plus a "Deviations from PRD" section so nothing here is silently inferred.
 
 ## Phase Summaries
 

@@ -1,7 +1,7 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
+// ESS Portal — canonical data model.
+// Source of truth: /docs/er-diagram.md (PRD Section 10). FastAPI's
+// SQLAlchemy models (Task 1.2) must mirror this schema; if they ever need
+// to diverge, that must be flagged explicitly rather than drifting silently.
 
 generator client {
   provider = "prisma-client"
@@ -10,4 +10,258 @@ generator client {
 
 datasource db {
   provider = "postgresql"
+}
+
+// ── Enums ───────────────────────────────────────────────────────────────
+
+enum Role {
+  EMPLOYEE
+  MANAGER
+  HR_ADMIN
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  DEACTIVATED
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  HALF_DAY
+}
+
+enum DocumentVisibility {
+  PRIVATE
+  ORG_WIDE
+}
+
+// ── Core entities ───────────────────────────────────────────────────────
+
+model Department {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  headId    String?    @unique @map("head_id")
+  head      Employee?  @relation("DepartmentHead", fields: [headId], references: [id])
+  employees Employee[] @relation("DepartmentEmployees")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+
+  @@map("departments")
+}
+
+model Employee {
+  id            String         @id @default(cuid())
+  employeeCode  String         @unique @map("employee_code")
+  name          String
+  email         String         @unique
+  passwordHash  String         @map("password_hash")
+  role          Role           @default(EMPLOYEE)
+  departmentId  String?        @map("department_id")
+  department    Department?    @relation("DepartmentEmployees", fields: [departmentId], references: [id])
+  managerId     String?        @map("manager_id")
+  manager       Employee?      @relation("EmployeeManager", fields: [managerId], references: [id])
+  directReports Employee[]     @relation("EmployeeManager")
+  designation   String?
+  joiningDate   DateTime?      @map("joining_date") @db.Date
+  status        EmployeeStatus @default(ACTIVE)
+
+  mustChangePassword   Boolean   @default(true) @map("must_change_password")
+  failedLoginAttempts  Int       @default(0) @map("failed_login_attempts")
+  lockedUntil          DateTime? @map("locked_until")
+  passwordResetToken   String?   @unique @map("password_reset_token")
+  passwordResetExpires DateTime? @map("password_reset_expires")
+
+  phone                 String?
+  address               String?
+  emergencyContactName  String? @map("emergency_contact_name")
+  emergencyContactPhone String? @map("emergency_contact_phone")
+  photoUrl              String? @map("photo_url")
+  bankAccountNo         String? @map("bank_account_no")
+  bankIfsc              String? @map("bank_ifsc")
+
+  departmentHead          Department?             @relation("DepartmentHead")
+  leaveBalances           LeaveBalance[]
+  leaveRequests           LeaveRequest[]          @relation("LeaveRequestOwner")
+  leaveApprovals          LeaveRequest[]          @relation("LeaveRequestApprover")
+  attendanceRecords       Attendance[]
+  regularizationRequests  RegularizationRequest[] @relation("RegularizationOwner")
+  regularizationApprovals RegularizationRequest[] @relation("RegularizationApprover")
+  payslips                Payslip[]
+  ownDocuments            Document[]              @relation("DocumentOwner")
+  uploadedDocuments       Document[]              @relation("DocumentUploader")
+  notifications           Notification[]
+  auditLogEntries         AuditLog[]              @relation("AuditLogActor")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([email])
+  @@index([departmentId])
+  @@index([managerId])
+  @@map("employees")
+}
+
+model LeaveType {
+  id                  String  @id @default(cuid())
+  name                String  @unique
+  annualQuota         Int     @map("annual_quota")
+  carryForwardAllowed Boolean @default(false) @map("carry_forward_allowed")
+
+  leaveBalances LeaveBalance[]
+  leaveRequests LeaveRequest[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("leave_types")
+}
+
+model LeaveBalance {
+  id          String    @id @default(cuid())
+  employeeId  String    @map("employee_id")
+  employee    Employee  @relation(fields: [employeeId], references: [id])
+  leaveTypeId String    @map("leave_type_id")
+  leaveType   LeaveType @relation(fields: [leaveTypeId], references: [id])
+  year        Int
+  allocated   Int
+  used        Int       @default(0)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([employeeId, leaveTypeId, year])
+  @@map("leave_balances")
+}
+
+model LeaveRequest {
+  id          String        @id @default(cuid())
+  employeeId  String        @map("employee_id")
+  employee    Employee      @relation("LeaveRequestOwner", fields: [employeeId], references: [id])
+  leaveTypeId String        @map("leave_type_id")
+  leaveType   LeaveType     @relation(fields: [leaveTypeId], references: [id])
+  startDate   DateTime      @map("start_date") @db.Date
+  endDate     DateTime      @map("end_date") @db.Date
+  daysCount   Int           @map("days_count")
+  status      RequestStatus @default(PENDING)
+  reason      String
+  approverId  String?       @map("approver_id")
+  approver    Employee?     @relation("LeaveRequestApprover", fields: [approverId], references: [id])
+  decidedAt   DateTime?     @map("decided_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([employeeId, status])
+  @@map("leave_requests")
+}
+
+model Attendance {
+  id         String           @id @default(cuid())
+  employeeId String           @map("employee_id")
+  employee   Employee         @relation(fields: [employeeId], references: [id])
+  date       DateTime         @db.Date
+  checkIn    DateTime?        @map("check_in")
+  checkOut   DateTime?        @map("check_out")
+  status     AttendanceStatus
+  source     String           @default("WEB")
+
+  regularizationRequests RegularizationRequest[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([employeeId, date])
+  @@index([employeeId, date])
+  @@map("attendance")
+}
+
+model RegularizationRequest {
+  id           String        @id @default(cuid())
+  attendanceId String        @map("attendance_id")
+  attendance   Attendance    @relation(fields: [attendanceId], references: [id])
+  employeeId   String        @map("employee_id")
+  employee     Employee      @relation("RegularizationOwner", fields: [employeeId], references: [id])
+  reason       String
+  status       RequestStatus @default(PENDING)
+  approverId   String?       @map("approver_id")
+  approver     Employee?     @relation("RegularizationApprover", fields: [approverId], references: [id])
+  decidedAt    DateTime?     @map("decided_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([employeeId, status])
+  @@map("regularization_requests")
+}
+
+model Payslip {
+  id          String    @id @default(cuid())
+  employeeId  String    @map("employee_id")
+  employee    Employee  @relation(fields: [employeeId], references: [id])
+  payPeriod   String    @map("pay_period")
+  gross       Decimal   @db.Decimal(12, 2)
+  deductions  Decimal   @db.Decimal(12, 2)
+  netPay      Decimal   @map("net_pay") @db.Decimal(12, 2)
+  fileUrl     String    @map("file_url")
+  publishedAt DateTime? @map("published_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([employeeId, payPeriod])
+  @@index([employeeId, payPeriod])
+  @@map("payslips")
+}
+
+model Document {
+  id         String             @id @default(cuid())
+  employeeId String?            @map("employee_id")
+  employee   Employee?          @relation("DocumentOwner", fields: [employeeId], references: [id])
+  type       String
+  fileUrl    String             @map("file_url")
+  uploadedBy String             @map("uploaded_by")
+  uploader   Employee           @relation("DocumentUploader", fields: [uploadedBy], references: [id])
+  visibility DocumentVisibility @default(PRIVATE)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([employeeId])
+  @@map("documents")
+}
+
+model Notification {
+  id         String    @id @default(cuid())
+  employeeId String    @map("employee_id")
+  employee   Employee  @relation(fields: [employeeId], references: [id])
+  type       String
+  message    String
+  readAt     DateTime? @map("read_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  @@index([employeeId, readAt])
+  @@map("notifications")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String   @map("actor_id")
+  actor     Employee @relation("AuditLogActor", fields: [actorId], references: [id])
+  action    String
+  entity    String
+  entityId  String   @map("entity_id")
+  timestamp DateTime @default(now())
+  metadata  Json?
+
+  @@index([entity, entityId])
+  @@index([timestamp])
+  @@map("audit_logs")
 }
