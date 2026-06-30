@@ -5,7 +5,7 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 
 ## Phase 0 — Planning & Project Setup (Week 1-2)
 - [x] 0.1 — Repository & monorepo scaffolding (frontend/, backend/, prisma/, README, .env.example, CI skeleton, health-check routes)
-- [ ] 0.2 — ER diagram & API contract draft (/docs/er-diagram.md, /docs/api-contract.md)
+- [x] 0.2 — ER diagram & API contract draft (/docs/er-diagram.md, /docs/api-contract.md)
 
 ## Phase 1 — Foundation: Schema, Auth, Project Shell (Week 3-4)
 - [ ] 1.1 — Prisma schema (single source of truth) + initial migration + /docs/schema-summary.md
@@ -55,6 +55,11 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 - `/prisma` set up as its own npm project (`prisma` devDependency only, Prisma 7). `prisma init` nests `prisma/schema.prisma` by default — flattened that to `prisma/schema.prisma` directly at the project root (so the path is `/prisma/schema.prisma`, not `/prisma/prisma/schema.prisma`) and updated `prisma.config.ts` + the generator `output` path accordingly. Schema currently only has empty `generator`/`datasource` blocks (real entities come in Task 1.1); `prisma validate` passes.
 - Root `.env.example` was split per-service (`frontend/.env.example`, `backend/.env.example`, `prisma/.env.example`) rather than one shared root file, since each service's env vars are consumed independently (Next.js needs `NEXT_PUBLIC_` prefixed vars, Prisma needs its own `DATABASE_URL` format, FastAPI needs the asyncpg driver URL plus JWT/S3 config). README documents how to copy each into place.
 - CI workflow (`.github/workflows/ci.yml`) lints+type-checks frontend (`npm run lint`, `tsc --noEmit`) and lints backend (`ruff check .`) on push/PR to `main`. Verified both jobs' commands pass locally before committing.
+
+### Task 0.2
+- `/docs/er-diagram.md`: Mermaid `erDiagram` covering all 10 entities from PRD Section 10 with PKs/FKs/cardinality. Added a few fields to `Employee` and `Document.uploaded_by` beyond the PRD's literal "Key Fields" column because later requirement IDs (AUTH-01/04/05, PROF-01/03) structurally need them (password hash, lockout counters, must-change-password flag, contact/bank fields, photo URL) — flagged explicitly in the doc itself as an implementation default, not a scope addition.
+- `/docs/api-contract.md`: PRD Section 11 only lists 13 "representative" endpoints, but the task prompts for Phases 1-4 reference ~35 endpoints needed to actually implement LEAV-01..06, ATT-01..05, PAY-01..04, DOC-01..03, ADM-01..04, etc. Documented the full set (grouped by module: auth, employees, leave, attendance, payslips, documents, notifications, admin) rather than just the 13, since a partial contract would be useless as "source of truth to implement against in later phases" — this was called out as the task's own stated purpose. A handful of endpoints not named anywhere in the source docs but structurally required (e.g. `/auth/logout`, `/auth/change-password`, leave-type create, attendance shift-config) are marked **(inferred)** inline so they're easy to revisit.
+- Both docs treated as living/updatable — later phase tasks should edit them in place if implementation diverges, per the task's own instruction to keep them as the source of truth.
 
 ## Open Questions (blocking, business-behavior ambiguities)
 (None yet — will be raised here and to the user directly if encountered.)
