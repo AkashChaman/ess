@@ -163,6 +163,21 @@ model LeaveRequest {
   @@map("leave_requests")
 }
 
+// Org-wide holiday calendar — added in Task 2.2 to back LEAV-02's
+// "weekends/configured holidays auto-excluded from day count" acceptance
+// criterion. Not in the original Phase 0/1 schema; HR Admin manages it via
+// /api/v1/admin/holidays.
+model Holiday {
+  id   String   @id @default(cuid())
+  date DateTime @unique @db.Date
+  name String
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("holidays")
+}
+
 model Attendance {
   id         String           @id @default(cuid())
   employeeId String           @map("employee_id")

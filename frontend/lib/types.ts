@@ -108,6 +108,81 @@ export interface EmployeeAdminUpdateRequest {
   bank_ifsc?: string | null;
 }
 
+export type LeaveRequestStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+export interface LeaveType {
+  id: string;
+  name: string;
+  annual_quota: number;
+  carry_forward_allowed: boolean;
+}
+
+export interface LeaveBalance {
+  leave_type: LeaveType;
+  year: number;
+  allocated: number;
+  used: number;
+  remaining: number;
+}
+
+export interface LeaveRequest {
+  id: string;
+  employee: BriefRef;
+  leave_type: LeaveType;
+  start_date: string;
+  end_date: string;
+  days_count: number;
+  status: LeaveRequestStatus;
+  reason: string;
+  approver: BriefRef | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface LeaveRequestListResponse {
+  items: LeaveRequest[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface LeaveRequestCreateRequest {
+  leave_type_id: string;
+  start_date: string;
+  end_date: string;
+  reason: string;
+}
+
+export interface LeaveDecisionRequest {
+  decision: "APPROVED" | "REJECTED";
+  comment?: string;
+}
+
+export interface CalendarEntry {
+  employee: BriefRef;
+  start_date: string;
+  end_date: string;
+  leave_type: string;
+  reason?: string;
+}
+
+export interface Holiday {
+  id: string;
+  date: string;
+  name: string;
+}
+
+export interface LeaveTypeUpdateRequest {
+  annual_quota?: number;
+  carry_forward_allowed?: boolean;
+}
+
+export interface LeaveTypeCreateRequest {
+  name: string;
+  annual_quota: number;
+  carry_forward_allowed?: boolean;
+}
+
 export interface TokenResponse {
   access_token: string;
   token_type: string;

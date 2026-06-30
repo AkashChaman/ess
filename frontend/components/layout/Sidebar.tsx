@@ -57,7 +57,26 @@ export function Sidebar() {
             >
               Employees
             </Link>
+            <Link
+              href="/admin/leave-policy"
+              className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                pathname?.startsWith("/admin/leave-policy") ? "bg-primary-50 text-primary-700" : "text-neutral-600 hover:bg-neutral-100"
+              }`}
+            >
+              Leave Policy
+            </Link>
           </>
+        )}
+
+        {(user?.role === "MANAGER" || user?.role === "HR_ADMIN") && (
+          <Link
+            href="/leave/approvals"
+            className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+              pathname?.startsWith("/leave/approvals") ? "bg-primary-50 text-primary-700" : "text-neutral-600 hover:bg-neutral-100"
+            }`}
+          >
+            Leave Approvals
+          </Link>
         )}
       </nav>
     </aside>

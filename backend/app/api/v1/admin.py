@@ -11,6 +11,8 @@ from app.models.audit_log import AuditLog
 from app.models.department import Department
 from app.models.employee import Employee
 from app.models.enums import EmployeeStatus, Role
+from app.models.holiday import Holiday
+from app.models.leave import LeaveType
 from app.schemas.employee import (
     DeactivateResponse,
     EmployeeAdminUpdate,
@@ -19,6 +21,7 @@ from app.schemas.employee import (
     EmployeeListResponse,
     EmployeeRead,
 )
+from app.schemas.leave import HolidayCreate, HolidayRead, LeaveTypeCreate, LeaveTypeRead, LeaveTypeUpdate
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -170,3 +173,95 @@ async def deactivate_employee(
     await _write_audit_log(db, actor_id=actor.id, action="employee.deactivate", entity_id=employee.id)
     await db.commit()
     return DeactivateResponse(id=employee.id, status=employee.status)
+
+
+@router.get("/leave-types", response_model=list[LeaveTypeRead])
+async def list_leave_types(
+    db: AsyncSession = Depends(get_db),
+    _employee: Employee = Depends(_hr_admin_only),
+) -> list[LeaveType]:
+    return (await db.execute(select(LeaveType).order_by(LeaveType.name))).scalars().all()
+
+
+@router.post("/leave-types", response_model=LeaveTypeRead, status_code=status.HTTP_201_CREATED)
+async def create_leave_type(
+    body: LeaveTypeCreate,
+    db: AsyncSession = Depends(get_db),
+    _employee: Employee = Depends(_hr_admin_only),
+) -> LeaveType:
+    existing = await db.execute(select(LeaveType).where(LeaveType.name == body.name))
+    if existing.scalar_one_or_none() is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "A leave type with this name already exists")
+
+    leave_type = LeaveType(
+        id=generate_id("leavetype"),
+        name=body.name,
+        annual_quota=body.annual_quota,
+        carry_forward_allowed=body.carry_forward_allowed,
+    )
+    db.add(leave_type)
+    await db.commit()
+    await db.refresh(leave_type)
+    return leave_type
+
+
+@router.patch("/leave-types/{leave_type_id}", response_model=LeaveTypeRead)
+async def update_leave_type(
+    leave_type_id: str,
+    body: LeaveTypeUpdate,
+    db: AsyncSession = Depends(get_db),
+    _employee: Employee = Depends(_hr_admin_only),
+) -> LeaveType:
+    leave_type = await db.get(LeaveType, leave_type_id)
+    if leave_type is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Leave type not found")
+
+    update_data = body.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(leave_type, field, value)
+
+    await db.commit()
+    await db.refresh(leave_type)
+    return leave_type
+
+
+# Holiday calendar management — not in the original task prompt's endpoint
+# list, but LEAV-02's "weekends/configured holidays excluded from day count"
+# has nothing to configure those holidays without it (see PROGRESS.md Task
+# 2.2 notes for the schema-change rationale).
+@router.get("/holidays", response_model=list[HolidayRead])
+async def list_holidays(
+    db: AsyncSession = Depends(get_db),
+    _employee: Employee = Depends(_hr_admin_only),
+) -> list[Holiday]:
+    return (await db.execute(select(Holiday).order_by(Holiday.date))).scalars().all()
+
+
+@router.post("/holidays", response_model=HolidayRead, status_code=status.HTTP_201_CREATED)
+async def create_holiday(
+    body: HolidayCreate,
+    db: AsyncSession = Depends(get_db),
+    _employee: Employee = Depends(_hr_admin_only),
+) -> Holiday:
+    existing = await db.execute(select(Holiday).where(Holiday.date == body.date))
+    if existing.scalar_one_or_none() is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "A holiday is already configured for this date")
+
+    holiday = Holiday(id=generate_id("holiday"), date=body.date, name=body.name)
+    db.add(holiday)
+    await db.commit()
+    await db.refresh(holiday)
+    return holiday
+
+
+@router.delete("/holidays/{holiday_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_holiday(
+    holiday_id: str,
+    db: AsyncSession = Depends(get_db),
+    _employee: Employee = Depends(_hr_admin_only),
+) -> None:
+    holiday = await db.get(Holiday, holiday_id)
+    if holiday is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Holiday not found")
+    await db.delete(holiday)
+    await db.commit()
