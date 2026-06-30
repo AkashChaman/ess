@@ -183,6 +183,70 @@ export interface LeaveTypeCreateRequest {
   carry_forward_allowed?: boolean;
 }
 
+export type AttendanceStatus = "PRESENT" | "ABSENT" | "LATE" | "HALF_DAY";
+
+export interface AttendanceRecord {
+  id: string;
+  date: string;
+  check_in: string | null;
+  check_out: string | null;
+  status: AttendanceStatus;
+  source: string;
+}
+
+export interface MonthlySummary {
+  present: number;
+  absent: number;
+  late: number;
+  half_day: number;
+}
+
+export interface AttendanceMeResponse {
+  days: AttendanceRecord[];
+  summary: MonthlySummary;
+}
+
+export type RegularizationStatus = "PENDING" | "APPROVED" | "REJECTED";
+
+export interface RegularizationRequest {
+  id: string;
+  attendance: AttendanceRecord;
+  employee: BriefRef;
+  reason: string;
+  status: RegularizationStatus;
+  approver: BriefRef | null;
+  decided_at: string | null;
+  created_at: string;
+}
+
+export interface RegularizationCreateRequest {
+  attendance_id: string;
+  reason: string;
+}
+
+export interface RegularizationDecisionRequest {
+  decision: "APPROVED" | "REJECTED";
+  comment?: string;
+}
+
+export interface ExceptionRecord {
+  attendance: AttendanceRecord;
+  employee: BriefRef;
+  regularization: RegularizationRequest | null;
+}
+
+export interface ShiftConfig {
+  shift_start: string;
+  late_threshold_minutes: number;
+  half_day_threshold_hours: number;
+}
+
+export interface ShiftConfigUpdateRequest {
+  shift_start?: string;
+  late_threshold_minutes?: number;
+  half_day_threshold_hours?: number;
+}
+
 export interface TokenResponse {
   access_token: string;
   token_type: string;

@@ -217,6 +217,24 @@ model RegularizationRequest {
   @@map("regularization_requests")
 }
 
+// Org-level shift configuration — added in Task 2.3 to back ATT-05's
+// "late arrival threshold and shift timing configurable by HR Admin"
+// acceptance criterion. Not in the original Phase 0/1 schema. A singleton
+// row (fixed id "default"); HR Admin manages it via
+// GET/PATCH /api/v1/admin/attendance/shift-config, per docs/api-contract.md's
+// already-inferred shape — no per-department granularity is required by the PRD.
+model ShiftConfig {
+  id                   String @id @default("default")
+  shiftStart           String @default("09:00") @map("shift_start")
+  lateThresholdMinutes Int    @default(15) @map("late_threshold_minutes")
+  halfDayThresholdHours Int   @default(4) @map("half_day_threshold_hours")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("shift_config")
+}
+
 model Payslip {
   id          String    @id @default(cuid())
   employeeId  String    @map("employee_id")

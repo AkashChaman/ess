@@ -7,6 +7,7 @@ from app.models.holiday import Holiday
 from app.models.leave import LeaveBalance, LeaveRequest, LeaveType
 from app.models.notification import Notification
 from app.models.payslip import Payslip
+from app.models.shift_config import ShiftConfig
 
 __all__ = [
     "Attendance",
@@ -21,4 +22,5 @@ __all__ = [
     "LeaveType",
     "Notification",
     "Payslip",
+    "ShiftConfig",
 ]

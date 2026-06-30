@@ -25,6 +25,9 @@ class Attendance(TimestampMixin, Base):
     source: Mapped[str] = mapped_column(String, default="WEB")
 
     employee: Mapped["Employee"] = relationship("Employee")
+    regularization_requests: Mapped[list["RegularizationRequest"]] = relationship(
+        "RegularizationRequest", back_populates="attendance"
+    )
 
 
 class RegularizationRequest(TimestampMixin, Base):
@@ -38,6 +41,6 @@ class RegularizationRequest(TimestampMixin, Base):
     approver_id: Mapped[str | None] = mapped_column(String, ForeignKey("employees.id"))
     decided_at: Mapped[datetime.datetime | None] = mapped_column(DateTime())
 
-    attendance: Mapped["Attendance"] = relationship("Attendance")
+    attendance: Mapped["Attendance"] = relationship("Attendance", back_populates="regularization_requests")
     employee: Mapped["Employee"] = relationship("Employee", foreign_keys=[employee_id])
     approver: Mapped["Employee | None"] = relationship("Employee", foreign_keys=[approver_id])

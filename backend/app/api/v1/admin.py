@@ -13,6 +13,8 @@ from app.models.employee import Employee
 from app.models.enums import EmployeeStatus, Role
 from app.models.holiday import Holiday
 from app.models.leave import LeaveType
+from app.models.shift_config import ShiftConfig
+from app.schemas.attendance import ShiftConfigRead, ShiftConfigUpdate
 from app.schemas.employee import (
     DeactivateResponse,
     EmployeeAdminUpdate,
@@ -22,6 +24,7 @@ from app.schemas.employee import (
     EmployeeRead,
 )
 from app.schemas.leave import HolidayCreate, HolidayRead, LeaveTypeCreate, LeaveTypeRead, LeaveTypeUpdate
+from app.services.attendance import get_shift_config
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -265,3 +268,31 @@ async def delete_holiday(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Holiday not found")
     await db.delete(holiday)
     await db.commit()
+
+
+# Shift config — per ATT-05's "late arrival threshold and shift timing
+# configurable by HR Admin", shape matches docs/api-contract.md's
+# already-"(inferred)" GET/PATCH /admin/attendance/shift-config endpoints.
+@router.get("/attendance/shift-config", response_model=ShiftConfigRead)
+async def get_shift_config_route(
+    db: AsyncSession = Depends(get_db),
+    _employee: Employee = Depends(_hr_admin_only),
+) -> ShiftConfig:
+    config = await get_shift_config(db)
+    await db.commit()
+    return config
+
+
+@router.patch("/attendance/shift-config", response_model=ShiftConfigRead)
+async def update_shift_config_route(
+    body: ShiftConfigUpdate,
+    db: AsyncSession = Depends(get_db),
+    _employee: Employee = Depends(_hr_admin_only),
+) -> ShiftConfig:
+    config = await get_shift_config(db)
+    update_data = body.model_dump(exclude_unset=True)
+    for field, value in update_data.items():
+        setattr(config, field, value)
+    await db.commit()
+    await db.refresh(config)
+    return config
