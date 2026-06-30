@@ -1,0 +1,57 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
+import { useAuth } from "@/contexts/AuthContext";
+
+const NAV_ITEMS = [
+  { href: "/dashboard", label: "Dashboard" },
+  { href: "/profile", label: "Profile" },
+  { href: "/leave", label: "Leave" },
+  { href: "/attendance", label: "Attendance" },
+  { href: "/payslips", label: "Payslips" },
+  { href: "/documents", label: "Documents" },
+];
+
+export function Sidebar() {
+  const pathname = usePathname();
+  const { user } = useAuth();
+
+  return (
+    <aside className="hidden w-56 shrink-0 border-r border-neutral-200 bg-white sm:block">
+      <nav className="flex flex-col gap-1 p-4">
+        {NAV_ITEMS.map((item) => {
+          const isActive = pathname?.startsWith(item.href);
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                isActive ? "bg-primary-50 text-primary-700" : "text-neutral-600 hover:bg-neutral-100"
+              }`}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
+
+        {user?.role === "HR_ADMIN" && (
+          <>
+            <div className="mt-4 mb-1 px-3 text-xs font-semibold uppercase tracking-wide text-neutral-400">
+              Admin
+            </div>
+            <Link
+              href="/admin"
+              className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                pathname?.startsWith("/admin") ? "bg-primary-50 text-primary-700" : "text-neutral-600 hover:bg-neutral-100"
+              }`}
+            >
+              Admin Console
+            </Link>
+          </>
+        )}
+      </nav>
+    </aside>
+  );
+}

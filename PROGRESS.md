@@ -11,7 +11,7 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 - [x] 1.1 — Prisma schema (single source of truth) + initial migration + /docs/schema-summary.md
 - [x] 1.2 — FastAPI project structure & DB access layer (models, schemas, empty routers, /health, /docs)
 - [x] 1.3 — Authentication & RBAC middleware (AUTH-01 to AUTH-05) — login, refresh, lockout, forgot/reset password, must_change_password, require_role dependency, Pytest coverage
-- [ ] 1.4 — Next.js shell, routing, and auth integration (layout, navbar/sidebar, /login, AuthContext, route guards, React Query client, Tailwind tokens)
+- [x] 1.4 — Next.js shell, routing, and auth integration (layout, navbar/sidebar, /login, AuthContext, route guards, React Query client, Tailwind tokens)
 
 ## Phase 2 — Core HR Modules (Week 5-7)
 - [ ] 2.1 — Employee profile module (PROF-01 to PROF-05) — /employees/me, photo upload, admin CRUD, /profile, /admin/employees
@@ -39,7 +39,7 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 
 ## Phase Checkpoints
 - [x] Phase 0 checkpoint — see summary below
-- [ ] Phase 1 checkpoint
+- [x] Phase 1 checkpoint — see summary below
 - [ ] Phase 2 checkpoint
 - [ ] Phase 3 checkpoint
 - [ ] Phase 4 checkpoint
@@ -95,6 +95,20 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 - `pyproject.toml` added (`asyncio_mode = "auto"`, `asyncio_default_fixture_loop_scope = "function"`) so tests don't need a `@pytest.mark.asyncio` on every function.
 - `app/main.py`: added `logging.basicConfig(level=logging.INFO)` so the stubbed `app/services/email.py` (logs the reset token instead of actually sending email — no real email provider wired up yet, out of scope for this task) is visible during manual verification; Python's root logger defaults to WARNING otherwise.
 
+### Task 1.4
+- `lib/token-store.ts` + `lib/api-client.ts`: the JWT access token is kept in an in-memory module variable only — never `localStorage`/cookies (XSS-readable storage) — per the task's "stores access token in memory" instruction. An axios instance attaches it via a request interceptor and, on a 401 from any non-`/auth/*` endpoint, calls `POST /auth/refresh` once (relying on the httpOnly refresh cookie) and retries the original request; a second 401 (or the refresh call itself failing) clears the token and notifies `AuthContext` via a small callback registered through `setUnauthorizedHandler`, rather than `api-client.ts` importing React/router directly.
+- `contexts/AuthContext.tsx`: exposes `{ user, login, logout, isLoading }` as specified. On mount it calls `POST /auth/refresh` to silently restore a session from the httpOnly cookie (so a page reload doesn't force re-login as long as the refresh cookie is still valid).
+- **Deviation, flagged rather than silently worked around**: `/auth/refresh` only returns a new access token, not the employee profile — and `GET /employees/me` doesn't exist yet (it's Task 2.1). So after a page *reload* (as opposed to an in-app `login()` call), `AuthContext.user` is reconstructed only from the access token's own `sub`/`role` claims (decoded client-side, signature already verified server-side at issuance — see `lib/jwt.ts`), not the full `Employee` record. `AuthUser` is typed as `Pick<Employee, "id" | "role"> & Partial<Omit<Employee, ...>>` to make this explicit at the type level. A fresh `login()` call always gets the full profile from the login response. The navbar/sidebar only depend on `role`, so RBAC and route guards are unaffected; once Task 2.1 ships `GET /employees/me`, the refresh-on-mount path should be extended to call it so `name`/`email`/etc. populate after a reload too — noted here so that's not forgotten.
+- Route protection is layout-based, not Next.js middleware: `app/(app)/layout.tsx` redirects to `/login` if `!isLoading && !user`; `app/(app)/admin/layout.tsx` additionally redirects non-`HR_ADMIN` users to `/403`. Middleware was considered (the task prompt says "a middleware or layout-level guard") but a layout guard was chosen because the access token lives only in memory on the client — a `middleware.ts` running at the edge has no access to it and would need to make its own decision based on the (also client-only) cookie, which only proves *a* session might exist, not which role it has; the layout approach can read the already-decoded `user.role` directly.
+- Tailwind tokens added to `tailwind.config.ts`: `primary` (blue 50–900), `neutral` (gray 50–900), and `status.{approved,pending,rejected}` (+ matching `-bg` pairs) for later Approved/Pending/Rejected badges — chosen as a conventional, reusable starting palette since the PRD doesn't mandate specific brand colors.
+- Shell built: `components/layout/Navbar.tsx` (logo, user menu with logout), `components/layout/Sidebar.tsx` (Dashboard/Profile/Leave/Attendance/Payslips/Documents, plus an "Admin" section gated on `user.role === "HR_ADMIN"`), wired together in `app/(app)/layout.tsx`. Seven placeholder pages (`dashboard`, `profile`, `leave`, `attendance`, `payslips`, `documents`, `admin`) each render a `PagePlaceholder` naming the future task that implements them, per the task prompt's explicit "don't build out page content yet" instruction.
+- Beyond the prompt's literal scope, also built `/forgot-password`, `/reset-password`, and `/change-password` pages (not explicitly listed in Task 1.4's prompt). Justification: the login page has to link *somewhere* for "Forgot password?", and a `must_change_password=true` login response has to redirect *somewhere* — leaving those as dead links/404s would mean auth isn't actually "working" end-to-end as the task deliverable requires, even though the backend endpoints they call were already built in Task 1.3.
+- React Query wired via `components/providers/QueryProvider.tsx` (one `QueryClient` per browser session via `useState`, `retry: 1`/`staleTime: 30s` defaults) — no actual queries yet since there's no data-bearing UI in this task, just the provider in place for Phase 2+.
+- Root `app/page.tsx` (previously the create-next-app boilerplate) now redirects to `/dashboard` or `/login` based on auth state; root `app/layout.tsx` wraps children in `QueryProvider` → `AuthProvider`.
+- Verification: `npx tsc --noEmit`, `npm run build` (all 14 routes statically generated), and `npm run lint` all clean. Live-verified the actual contract the frontend code depends on by replaying the exact requests `api-client.ts`/`AuthContext` issue via `curl` against the real running backend with `Origin: http://localhost:3000` (matching `cors`'s configured `frontend_url`) and a cookie jar: login sets the httpOnly refresh cookie scoped to `/api/v1/auth` and returns an access token + employee payload; a follow-up refresh call (simulating the app-load flow) returns a new access token; an unauthenticated request to a protected endpoint returns 401. Full interactive browser click-through (actually opening `/login` in a browser, submitting the form, watching the redirect and sidebar render) was **not** performed — no browser-automation tool is available in this environment — so that's the one verification step still worth the user doing manually before trusting this beyond the request-level contract check above. A stray, unrelated `next-server` process already occupied port 3000 on this machine during testing (a different Next.js 15.3.9 project, not this one), so the dev server smoke-tested on port 3001 instead; this doesn't affect the app itself, only which port `npm run dev` lands on if that other process is still running.
+- Test employee created directly in the dev DB for the smoke test was deleted afterward; both ad hoc dev servers (`uvicorn`, `next dev`) started for testing were stopped afterward.
+- Known pre-existing `npm audit` findings (5, in `next`/`postcss`/`eslint-config-next`'s `glob` dependency) come from the Next.js 14.2.35 version itself, not from any package added in this task; fixing them means a major-version bump to Next 16, which is out of scope here since the PRD pins Next.js 14 — flagging for awareness, not fixing silently or ignoring silently.
+
 ## Phase Summaries
 
 ### Phase 0 — Planning & Project Setup ✅
@@ -114,3 +128,44 @@ verifies the foundation Phase 1+ builds on is sound.
   tests exist yet — none are expected until business logic lands in Phase 1+.
 - No blocking ambiguities encountered. Proceeding to Phase 1 (Prisma schema,
   FastAPI skeleton, auth/RBAC, Next.js shell).
+
+### Phase 1 — Foundation: Schema, Auth, Project Shell ✅
+Establishes the Prisma data model, FastAPI backend skeleton, full AUTH-01–AUTH-05
+authentication/RBAC implementation, and the Next.js application shell that
+every later phase builds on top of.
+
+- 1.1: Prisma schema (single source of truth for every table Phase 2+ relies
+  on) + initial migration + `/docs/schema-summary.md`.
+- 1.2: FastAPI structure — async SQLAlchemy models mirroring the Prisma
+  schema 1:1, Pydantic `Read` schemas with security-by-default field
+  exclusion, 7 placeholder routers.
+- 1.3: Full JWT auth (login/refresh/logout), AUTH-01 account lockout,
+  AUTH-02 refresh-token rotation (stateless — documented limitation, no
+  server-side revocation yet), AUTH-03 `require_role` RBAC, AUTH-04
+  forgot/reset-password (hashed-at-rest tokens, enumeration-resistant),
+  AUTH-05 `must_change_password` enforcement. 10 Pytest tests, all green,
+  against an isolated `ess_portal_test` database.
+- 1.4: Next.js App Router shell — navbar/sidebar with role-gated Admin
+  section, `/login` + supporting auth pages, `AuthContext` with in-memory
+  access token + refresh-on-mount, layout-level route guards (`/login`
+  redirect, `/403` for wrong-role admin access), React Query provider,
+  Tailwind design tokens (primary/neutral/status colors). Live-verified the
+  login→cookie→refresh contract against the real backend via `curl`; full
+  interactive browser click-through not performed (no browser-automation
+  tool available in this environment) — worth a manual pass before relying
+  on it beyond the request-level verification already done.
+- Two genuine model/schema interaction bugs caught only via live multi-request
+  testing (not unit-level review) in Task 1.3: a passlib/bcrypt version
+  incompatibility, and a naive-vs-aware datetime mismatch between Prisma's
+  timezone-less `TIMESTAMP(3)` columns and SQLAlchemy's `DateTime(timezone=True)`.
+  Both fixed without touching the Prisma schema — see Task 1.3 notes above
+  for the full root-cause writeups.
+- Re-verified at checkpoint time: backend `ruff check .` ✅, `pytest` 10/10 ✅;
+  frontend `tsc --noEmit` ✅, `npm run build` ✅ (14 routes), `npm run lint` ✅.
+- No blocking ambiguities encountered; two implementation-default decisions
+  were made and documented rather than asked about (stateless refresh
+  rotation in 1.3; layout-based route guards instead of Next.js middleware,
+  plus building forgot/reset/change-password pages beyond 1.4's literal
+  scope, in 1.4) — both flagged inline in their task notes above since
+  neither changes business behavior the user specified. Proceeding to
+  Phase 2 (Employee Profile, Leave, Attendance modules).
