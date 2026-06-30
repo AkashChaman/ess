@@ -3,28 +3,26 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 import { apiClient, refreshAccessToken } from "@/lib/api-client";
-import { decodeAccessToken } from "@/lib/jwt";
 import { setAccessToken, setUnauthorizedHandler } from "@/lib/token-store";
-import type { Employee, TokenResponse } from "@/lib/types";
-
-// Until Task 2.1 ships GET /employees/me, a page reload only has the
-// refresh cookie to go on (the in-memory access token is gone), so the
-// full Employee profile isn't available — only `id`/`role` decoded from the
-// freshly-issued access token. A `login()` call always gets the full
-// profile via the login response, so this only matters across reloads.
-export type AuthUser = Pick<Employee, "id" | "role"> & Partial<Omit<Employee, "id" | "role">>;
+import type { EmployeeProfile, TokenResponse } from "@/lib/types";
 
 interface AuthContextValue {
-  user: AuthUser | null;
+  user: EmployeeProfile | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<Employee>;
+  login: (email: string, password: string) => Promise<EmployeeProfile>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+async function fetchProfile(): Promise<EmployeeProfile> {
+  const res = await apiClient.get<EmployeeProfile>("/employees/me");
+  return res.data;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<EmployeeProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   const logout = useCallback(async () => {
@@ -40,12 +38,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUnauthorizedHandler(() => setUser(null));
 
     refreshAccessToken()
-      .then((token) => {
-        const claims = decodeAccessToken(token);
-        if (claims) {
-          setUser({ id: claims.sub, role: claims.role });
-        }
-      })
+      .then(fetchProfile)
+      .then(setUser)
       .catch(() => {
         setUser(null);
       })
@@ -59,11 +53,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const res = await apiClient.post<TokenResponse>("/auth/login", { email, password });
     setAccessToken(res.data.access_token);
-    setUser(res.data.employee);
-    return res.data.employee;
+    const profile = await fetchProfile();
+    setUser(profile);
+    return profile;
   }, []);
 
-  const value = useMemo(() => ({ user, isLoading, login, logout }), [user, isLoading, login, logout]);
+  const refreshUser = useCallback(async () => {
+    setUser(await fetchProfile());
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, isLoading, login, logout, refreshUser }),
+    [user, isLoading, login, logout, refreshUser]
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

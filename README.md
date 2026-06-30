@@ -69,6 +69,19 @@ npm run dev
 
 Frontend runs at http://localhost:3000.
 
+### 4. Object storage (MinIO, for profile photos / documents / payslip PDFs)
+
+```bash
+docker compose up -d minio
+docker run --rm --network host --entrypoint sh minio/mc -c \
+  "mc alias set local http://localhost:9000 minioadmin minioadmin && mc mb -p local/ess-portal-files"
+```
+
+The backend's `.env.example` already points at `http://localhost:9000` with
+the default `minioadmin`/`minioadmin` credentials. Without this running,
+any endpoint that uploads a file (e.g. `POST /employees/me/photo`) returns
+a 500 — everything else works without it.
+
 ## Project status
 
 See [`PROGRESS.md`](PROGRESS.md) for the phase-by-phase task checklist and

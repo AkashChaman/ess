@@ -1,0 +1,68 @@
+import io
+
+import boto3
+from PIL import Image, UnidentifiedImageError
+
+from app.core.config import settings
+
+MAX_PHOTO_BYTES = 2 * 1024 * 1024
+ALLOWED_PHOTO_CONTENT_TYPES = {"image/jpeg", "image/png"}
+PHOTO_MAX_DIMENSION = 512
+
+
+class InvalidPhotoError(ValueError):
+    pass
+
+
+def _s3_client():  # type: ignore[no-untyped-def]
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.s3_endpoint or None,
+        aws_access_key_id=settings.s3_access_key_id or None,
+        aws_secret_access_key=settings.s3_secret_access_key or None,
+        region_name=settings.s3_region,
+    )
+
+
+def _resize_and_optimize(raw: bytes) -> tuple[bytes, str]:
+    try:
+        image = Image.open(io.BytesIO(raw))
+        image.load()
+    except UnidentifiedImageError as exc:
+        raise InvalidPhotoError("File is not a valid JPG/PNG image") from exc
+
+    image_format = "PNG" if image.format == "PNG" else "JPEG"
+    if image_format == "JPEG":
+        image = image.convert("RGB")
+    image.thumbnail((PHOTO_MAX_DIMENSION, PHOTO_MAX_DIMENSION))
+
+    buffer = io.BytesIO()
+    save_kwargs = {"optimize": True, "quality": 85} if image_format == "JPEG" else {"optimize": True}
+    image.save(buffer, format=image_format, **save_kwargs)
+    extension = "jpg" if image_format == "JPEG" else "png"
+    return buffer.getvalue(), extension
+
+
+def upload_employee_photo(employee_id: str, raw: bytes, content_type: str) -> str:
+    """Validates, resizes/optimizes, and uploads a profile photo. Returns the
+    public URL to persist on Employee.photo_url. Raises InvalidPhotoError for
+    anything the client did wrong (caller maps that to a 400)."""
+    if content_type not in ALLOWED_PHOTO_CONTENT_TYPES:
+        raise InvalidPhotoError("Only JPG and PNG images are accepted")
+    if len(raw) > MAX_PHOTO_BYTES:
+        raise InvalidPhotoError("Image must be 2MB or smaller")
+
+    optimized, extension = _resize_and_optimize(raw)
+    key = f"employee-photos/{employee_id}.{extension}"
+
+    client = _s3_client()
+    client.put_object(
+        Bucket=settings.s3_bucket,
+        Key=key,
+        Body=optimized,
+        ContentType=f"image/{extension if extension != 'jpg' else 'jpeg'}",
+    )
+
+    if settings.s3_endpoint:
+        return f"{settings.s3_endpoint}/{settings.s3_bucket}/{key}"
+    return f"https://{settings.s3_bucket}.s3.{settings.s3_region}.amazonaws.com/{key}"

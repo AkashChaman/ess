@@ -96,16 +96,19 @@ def make_employee(
         **overrides: object,
     ) -> tuple[Employee, str]:
         unique = uuid.uuid4().hex[:8]
+        defaults: dict[str, object] = {
+            "id": f"emp_{unique}",
+            "employee_code": f"E{unique}",
+            "name": "Test Employee",
+            "email": f"{unique}@example.com",
+        }
+        defaults.update(overrides)
         employee = Employee(
-            id=f"emp_{unique}",
-            employee_code=f"E{unique}",
-            name="Test Employee",
-            email=f"{unique}@example.com",
             password_hash=hash_password(password),
             role=role,
             status=status,
             must_change_password=must_change_password,
-            **overrides,
+            **defaults,
         )
         db_session.add(employee)
         await db_session.commit()
