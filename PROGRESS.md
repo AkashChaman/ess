@@ -38,7 +38,7 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 - [ ] 6.3 — Final report & demo script alignment → /docs/traceability.md, /docs/demo-script.md
 
 ## Phase Checkpoints
-- [ ] Phase 0 checkpoint
+- [x] Phase 0 checkpoint — see summary below
 - [ ] Phase 1 checkpoint
 - [ ] Phase 2 checkpoint
 - [ ] Phase 3 checkpoint
@@ -63,3 +63,23 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 
 ## Open Questions (blocking, business-behavior ambiguities)
 (None yet — will be raised here and to the user directly if encountered.)
+
+## Phase Summaries
+
+### Phase 0 — Planning & Project Setup ✅
+Covers no requirement IDs directly (planning/setup phase); checkpoint
+verifies the foundation Phase 1+ builds on is sound.
+
+- Monorepo scaffolded: `/frontend` (Next.js 14 App Router + TS + Tailwind),
+  `/backend` (FastAPI, minimal `/health` only — full structure is Task 1.2),
+  `/prisma` (standalone project, empty schema validated, real entities are
+  Task 1.1). Root README, per-service `.env.example`, CI workflow.
+- `/docs/er-diagram.md` and `/docs/api-contract.md` produced as the
+  implementation source of truth for the data model and API surface, built
+  out beyond the PRD's literal "representative" lists where later tasks
+  structurally require more (see Task 0.1/0.2 deviation notes above).
+- Re-verified at checkpoint time: `npm run lint` ✅, `tsc --noEmit` ✅
+  (frontend); `ruff check .` ✅ (backend); `prisma validate` ✅. No automated
+  tests exist yet — none are expected until business logic lands in Phase 1+.
+- No blocking ambiguities encountered. Proceeding to Phase 1 (Prisma schema,
+  FastAPI skeleton, auth/RBAC, Next.js shell).
