@@ -40,7 +40,7 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 ## Phase Checkpoints
 - [x] Phase 0 checkpoint — see summary below
 - [x] Phase 1 checkpoint — see summary below
-- [ ] Phase 2 checkpoint
+- [x] Phase 2 checkpoint
 - [ ] Phase 3 checkpoint
 - [ ] Phase 4 checkpoint
 - [ ] Phase 5 checkpoint
@@ -212,3 +212,51 @@ every later phase builds on top of.
   scope, in 1.4) — both flagged inline in their task notes above since
   neither changes business behavior the user specified. Proceeding to
   Phase 2 (Employee Profile, Leave, Attendance modules).
+
+### Phase 2 — Core HR Modules ✅
+Covers EMP-01–EMP-05 (profile self-service + photo upload + admin CRUD),
+LEAV-01–LEAV-06 (balance, apply/cancel, approvals, calendar, leave-type
+admin), and ATT-01–ATT-05 (check-in/out, monthly summary, regularization,
+exceptions, configurable shift timing).
+
+- 2.1: Employee profile self-service (`GET/PATCH /employees/me`, photo
+  upload to MinIO/S3 with resize, field-level write protection on
+  employment fields) + HR-admin employee CRUD (list/create/update/
+  deactivate) with audit logging on role changes.
+- 2.2: Leave management — lazy per-year balance allocation, apply/cancel
+  with weekend+holiday-exclusion business-day counting, manager/HR-admin
+  approval queue (direct-reports-only vs org-wide scoping), team calendar
+  with reason visibility gated to owner/manager/HR-admin, leave-type and
+  holiday-calendar admin UIs. Required one genuine schema-change
+  `AskUserQuestion` (the `Holiday` model — neither the PRD nor Phase 0/1
+  schema had one).
+- 2.3: Attendance — two-phase PRESENT/LATE/HALF_DAY status computation
+  (late threshold at check-in, half-day-hours-worked override at
+  check-out), ABSENT synthesized at read time rather than stored,
+  employee-submitted regularization requests, manager/HR-admin exceptions
+  queue (scoping mirrors 2.2's leave-approvals precedent exactly), and an
+  HR-admin-configurable shift-config singleton. ATT-05's schema gap had
+  already been pre-decided in `docs/api-contract.md` from an earlier task,
+  so no fresh `AskUserQuestion` was needed this time — a working-method
+  refinement worth carrying into Phase 3+: only ask about genuinely new
+  ambiguities, not ones a prior task already resolved and documented.
+- **Cross-task pattern established and reused throughout the phase**:
+  lazy-allocation-on-first-read (`get_or_create_balance` in 2.2 →
+  `get_shift_config` in 2.3), manager-direct-reports-vs-HR-admin-org-wide
+  approval-queue scoping (2.2's leave approvals → 2.3's attendance
+  exceptions), and assigning ORM relationship objects rather than raw FK
+  columns when setting an `approver` post-commit (a bug found and fixed
+  live in 2.2, proactively avoided from the start in 2.3).
+- Re-verified at checkpoint time: backend `ruff check app/ tests/` ✅,
+  `pytest tests/ -q` → 49/49 ✅ (10 auth + 13 employee/admin + 10 leave +
+  16 attendance). Frontend `npx tsc --noEmit` ✅, `npm run lint` ✅,
+  `npm run build` ✅ (22 routes, all statically generated). All three
+  tasks' endpoints were live-`curl`-smoke-tested against the real running
+  backend end-to-end (not just unit tests), with ad hoc smoke-test data
+  cleaned up from the dev DB after each task.
+- No blocking ambiguities remain open. Full interactive browser
+  click-through was not performed for any Phase 2 page — no
+  browser-automation tool is available in this environment — so that
+  remains the one verification step worth a manual pass before relying on
+  this beyond the request-level + route-reachability checks already done.
+  Proceeding to Phase 3 (Payslip module).
