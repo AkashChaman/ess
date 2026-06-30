@@ -17,9 +17,9 @@ class Notification(Base):
     employee_id: Mapped[str] = mapped_column(String, ForeignKey("employees.id"), index=True)
     type: Mapped[str] = mapped_column(String)
     message: Mapped[str] = mapped_column(String)
-    read_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    read_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(), index=True)
     created_at: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
+        DateTime(), server_default=func.now()
     )
 
     employee: Mapped["Employee"] = relationship("Employee")

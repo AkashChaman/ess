@@ -23,6 +23,6 @@ class Payslip(TimestampMixin, Base):
     deductions: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     net_pay: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     file_url: Mapped[str] = mapped_column(String)
-    published_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    published_at: Mapped[datetime.datetime | None] = mapped_column(DateTime())
 
     employee: Mapped["Employee"] = relationship("Employee")

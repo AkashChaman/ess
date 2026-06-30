@@ -11,7 +11,12 @@ class Settings(BaseSettings):
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
 
+    failed_login_lockout_threshold: int = 5
+    failed_login_lockout_minutes: int = 15
+    password_reset_token_expire_minutes: int = 30
+
     frontend_url: str = "http://localhost:3000"
+    cookie_secure: bool = False
 
     s3_bucket: str = ""
     s3_endpoint: str = ""

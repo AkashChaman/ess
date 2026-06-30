@@ -19,7 +19,7 @@ class AuditLog(Base):
     entity: Mapped[str] = mapped_column(String, index=True)
     entity_id: Mapped[str] = mapped_column(String, index=True)
     timestamp: Mapped[datetime.datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now(), index=True
+        DateTime(), server_default=func.now(), index=True
     )
     metadata_: Mapped[dict | None] = mapped_column("metadata", JSON)
 

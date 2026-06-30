@@ -35,9 +35,9 @@ class Employee(TimestampMixin, Base):
 
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=True)
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
-    locked_until: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    locked_until: Mapped[datetime.datetime | None] = mapped_column(DateTime())
     password_reset_token: Mapped[str | None] = mapped_column(String, unique=True)
-    password_reset_expires: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    password_reset_expires: Mapped[datetime.datetime | None] = mapped_column(DateTime())
 
     phone: Mapped[str | None] = mapped_column(String)
     address: Mapped[str | None] = mapped_column(String)

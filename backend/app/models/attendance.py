@@ -19,8 +19,8 @@ class Attendance(TimestampMixin, Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     employee_id: Mapped[str] = mapped_column(String, ForeignKey("employees.id"), index=True)
     date: Mapped[datetime.date] = mapped_column(Date)
-    check_in: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
-    check_out: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    check_in: Mapped[datetime.datetime | None] = mapped_column(DateTime())
+    check_out: Mapped[datetime.datetime | None] = mapped_column(DateTime())
     status: Mapped[AttendanceStatus] = mapped_column(attendance_status_enum)
     source: Mapped[str] = mapped_column(String, default="WEB")
 
@@ -36,7 +36,7 @@ class RegularizationRequest(TimestampMixin, Base):
     reason: Mapped[str] = mapped_column(String)
     status: Mapped[RequestStatus] = mapped_column(request_status_enum, default=RequestStatus.PENDING, index=True)
     approver_id: Mapped[str | None] = mapped_column(String, ForeignKey("employees.id"))
-    decided_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime.datetime | None] = mapped_column(DateTime())
 
     attendance: Mapped["Attendance"] = relationship("Attendance")
     employee: Mapped["Employee"] = relationship("Employee", foreign_keys=[employee_id])

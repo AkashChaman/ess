@@ -1,8 +1,12 @@
+import logging
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1 import admin, attendance, auth, documents, employees, leave, payslips
 from app.core.config import settings
+
+logging.basicConfig(level=logging.INFO)
 
 app = FastAPI(title="ESS Portal API", version="0.1.0")
 

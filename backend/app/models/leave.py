@@ -48,7 +48,7 @@ class LeaveRequest(TimestampMixin, Base):
     status: Mapped[RequestStatus] = mapped_column(request_status_enum, default=RequestStatus.PENDING, index=True)
     reason: Mapped[str] = mapped_column(String)
     approver_id: Mapped[str | None] = mapped_column(String, ForeignKey("employees.id"))
-    decided_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime.datetime | None] = mapped_column(DateTime())
 
     employee: Mapped["Employee"] = relationship("Employee", foreign_keys=[employee_id])
     approver: Mapped["Employee | None"] = relationship("Employee", foreign_keys=[approver_id])
