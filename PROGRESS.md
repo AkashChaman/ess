@@ -1,0 +1,60 @@
+# ESS Portal — Build Progress
+
+Source of truth: `ESS_Portal_PRD.docx` (v1.0) + `ESS_Portal_Task_Prompts.md`.
+Tasks are worked strictly in phase order (0 → 6); within a phase, in task order.
+
+## Phase 0 — Planning & Project Setup (Week 1-2)
+- [x] 0.1 — Repository & monorepo scaffolding (frontend/, backend/, prisma/, README, .env.example, CI skeleton, health-check routes)
+- [ ] 0.2 — ER diagram & API contract draft (/docs/er-diagram.md, /docs/api-contract.md)
+
+## Phase 1 — Foundation: Schema, Auth, Project Shell (Week 3-4)
+- [ ] 1.1 — Prisma schema (single source of truth) + initial migration + /docs/schema-summary.md
+- [ ] 1.2 — FastAPI project structure & DB access layer (models, schemas, empty routers, /health, /docs)
+- [ ] 1.3 — Authentication & RBAC middleware (AUTH-01 to AUTH-05) — login, refresh, lockout, forgot/reset password, must_change_password, require_role dependency, Pytest coverage
+- [ ] 1.4 — Next.js shell, routing, and auth integration (layout, navbar/sidebar, /login, AuthContext, route guards, React Query client, Tailwind tokens)
+
+## Phase 2 — Core HR Modules (Week 5-7)
+- [ ] 2.1 — Employee profile module (PROF-01 to PROF-05) — /employees/me, photo upload, admin CRUD, /profile, /admin/employees
+- [ ] 2.2 — Leave management module (LEAV-01 to LEAV-06) — balance, apply/cancel, approvals, calendar, leave-type admin, /leave, /leave/approvals, /admin/leave-policy
+- [ ] 2.3 — Attendance module (ATT-01 to ATT-05) — check-in/out, monthly summary, regularization, exceptions, status computation, /attendance, /attendance/exceptions
+
+## Phase 3 — Payslips & Documents (Week 8-9)
+- [ ] 3.1 — Payslip module (PAY-01 to PAY-04) — bulk upload + PDF gen, list, signed download, notifications, /payslips, /admin/payslips
+- [ ] 3.2 — Document management module (DOC-01 to DOC-03) — upload, list, signed download, delete, /documents, /admin/documents
+- [ ] 3.3 — Notifications — list/read/read-all endpoints, navbar bell + polling, wiring into Leave/Attendance/Payslip events
+
+## Phase 4 — HR Admin Console (Week 9-10)
+- [ ] 4.1 — Admin dashboard & audit log (ADM-01, ADM-04) — KPIs endpoint, AuditLog helper wired into prior sensitive actions, /admin/dashboard, /admin/audit-log
+- [ ] 4.2 — Employee directory polish (ADM-02) — search/filter, CSV export, indexed query, 1k-record Faker seed + perf check
+
+## Phase 5 — Hardening: Tests, Security, QA (Week 10-11)
+- [ ] 5.1 — Backend test coverage pass (happy path, authz boundary, validation, business-rule edge case per module)
+- [ ] 5.2 — Security review → /docs/security-review.md (authz checks, hashing, secrets, signed URLs, rate limiting, strict Pydantic schemas)
+- [ ] 5.3 — Responsive & accessibility QA across desktop/tablet/mobile for core flows, WCAG 2.1 AA, loading/empty/error states
+
+## Phase 6 — Deployment & Demo (Week 12)
+- [ ] 6.1 — Production deployment (Vercel frontend, Render/Railway backend, managed Postgres, CORS/cookie/HTTPS config, smoke test)
+- [ ] 6.2 — Demo data seeding (HR/Manager/Employee accounts, leave balances/history, attendance history, payslips, documents; print demo credentials)
+- [ ] 6.3 — Final report & demo script alignment → /docs/traceability.md, /docs/demo-script.md
+
+## Phase Checkpoints
+- [ ] Phase 0 checkpoint
+- [ ] Phase 1 checkpoint
+- [ ] Phase 2 checkpoint
+- [ ] Phase 3 checkpoint
+- [ ] Phase 4 checkpoint
+- [ ] Phase 5 checkpoint
+- [ ] Phase 6 checkpoint (final summary)
+
+## Deviations & Notes
+(Implementation-default decisions and reasoning logged here as tasks complete.)
+
+### Task 0.1
+- Scaffolded `/frontend` with `create-next-app@14` (App Router, TypeScript, Tailwind, ESLint). `npm run lint`, `tsc --noEmit`, and `npm run build` all pass on the generated boilerplate home page.
+- Scaffolded `/backend` with a minimal `app/main.py` exposing `GET /health` only — per the task prompt, deeper structure (`core/`, `models/`, `schemas/`, `api/v1/`) is explicitly Task 1.2's deliverable, so it was left out of 0.1 to avoid building ahead of scope. Verified `/health` returns 200 via local uvicorn run. Used Python 3.12 via a dedicated `backend/.venv` (system default Python was 3.14; 3.12 was located at `/usr/local/bin/python3.12`/Homebrew Python.framework install). Pinned a full `requirements.txt` now (covering later phases' deps too — SQLAlchemy, JWT, WeasyPrint, boto3, etc.) so each later task only needs `pip install -r requirements.txt`; only a lean subset (fastapi, uvicorn, pydantic-settings, httpx, pytest, ruff) is actually installed into `.venv` right now.
+- `/prisma` set up as its own npm project (`prisma` devDependency only, Prisma 7). `prisma init` nests `prisma/schema.prisma` by default — flattened that to `prisma/schema.prisma` directly at the project root (so the path is `/prisma/schema.prisma`, not `/prisma/prisma/schema.prisma`) and updated `prisma.config.ts` + the generator `output` path accordingly. Schema currently only has empty `generator`/`datasource` blocks (real entities come in Task 1.1); `prisma validate` passes.
+- Root `.env.example` was split per-service (`frontend/.env.example`, `backend/.env.example`, `prisma/.env.example`) rather than one shared root file, since each service's env vars are consumed independently (Next.js needs `NEXT_PUBLIC_` prefixed vars, Prisma needs its own `DATABASE_URL` format, FastAPI needs the asyncpg driver URL plus JWT/S3 config). README documents how to copy each into place.
+- CI workflow (`.github/workflows/ci.yml`) lints+type-checks frontend (`npm run lint`, `tsc --noEmit`) and lints backend (`ruff check .`) on push/PR to `main`. Verified both jobs' commands pass locally before committing.
+
+## Open Questions (blocking, business-behavior ambiguities)
+(None yet — will be raised here and to the user directly if encountered.)
