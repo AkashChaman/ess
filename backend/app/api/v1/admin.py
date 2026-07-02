@@ -25,6 +25,8 @@ from app.schemas.employee import (
     EmployeeListResponse,
     EmployeeRead,
 )
+from app.models.document import Document
+from app.schemas.document import DocumentListItem
 from app.schemas.leave import HolidayCreate, HolidayRead, LeaveTypeCreate, LeaveTypeRead, LeaveTypeUpdate
 from app.schemas.payslip import BulkUploadRequest, BulkUploadResponse
 from app.core.time import utcnow
@@ -394,3 +396,18 @@ async def bulk_upload_payslips(
 
     await db.commit()
     return BulkUploadResponse(pay_period=body.pay_period, created_count=len(payslip_ids), payslip_ids=payslip_ids)
+
+
+# Admin document list — lets HR Admin browse any employee's vault or the full
+# org-wide list. The employee-facing GET /documents endpoint only shows docs
+# visible to the caller; this is the admin-scoped counterpart.
+@router.get("/documents", response_model=list[DocumentListItem])
+async def list_documents_admin(
+    employee_id: str | None = None,
+    _actor: Employee = Depends(_hr_admin_only),
+    db: AsyncSession = Depends(get_db),
+) -> list[Document]:
+    query = select(Document)
+    if employee_id is not None:
+        query = query.where(Document.employee_id == employee_id)
+    return list((await db.execute(query.order_by(Document.created_at.desc()))).scalars().all())

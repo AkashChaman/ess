@@ -81,6 +81,14 @@ export function Sidebar() {
             >
               Payslips
             </Link>
+            <Link
+              href="/admin/documents"
+              className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                pathname?.startsWith("/admin/documents") ? "bg-primary-50 text-primary-700" : "text-neutral-600 hover:bg-neutral-100"
+              }`}
+            >
+              Documents
+            </Link>
           </>
         )}
 

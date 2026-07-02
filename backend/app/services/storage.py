@@ -9,6 +9,9 @@ from app.core.config import settings
 
 PAYSLIP_PRESIGN_SECONDS = 300  # 5-minute signed URL lifetime
 
+MAX_DOCUMENT_BYTES = 5 * 1024 * 1024
+ALLOWED_DOCUMENT_CONTENT_TYPES = {"application/pdf", "image/jpeg", "image/png"}
+
 MAX_PHOTO_BYTES = 2 * 1024 * 1024
 ALLOWED_PHOTO_CONTENT_TYPES = {"image/jpeg", "image/png"}
 PHOTO_MAX_DIMENSION = 512
@@ -70,6 +73,23 @@ def upload_employee_photo(employee_id: str, raw: bytes, content_type: str) -> st
     if settings.s3_endpoint:
         return f"{settings.s3_endpoint}/{settings.s3_bucket}/{key}"
     return f"https://{settings.s3_bucket}.s3.{settings.s3_region}.amazonaws.com/{key}"
+
+
+class InvalidDocumentError(ValueError):
+    pass
+
+
+def upload_document(doc_id: str, filename: str, raw: bytes, content_type: str) -> str:
+    """Validates and uploads a document. Returns the S3 key to store in file_url."""
+    if content_type not in ALLOWED_DOCUMENT_CONTENT_TYPES:
+        raise InvalidDocumentError("Only PDF, JPG, and PNG files are accepted")
+    if len(raw) > MAX_DOCUMENT_BYTES:
+        raise InvalidDocumentError("File must be 5MB or smaller")
+
+    safe_name = "".join(c if c.isalnum() or c in "._-" else "_" for c in filename)
+    key = f"documents/{doc_id}/{safe_name}"
+    _s3_client().put_object(Bucket=settings.s3_bucket, Key=key, Body=raw, ContentType=content_type)
+    return key
 
 
 def upload_payslip_pdf(key: str, pdf_bytes: bytes) -> None:

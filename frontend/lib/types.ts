@@ -279,6 +279,23 @@ export interface DownloadResponse {
   expires_at: string;
 }
 
+// Documents
+export type DocumentVisibility = "PRIVATE" | "ORG_WIDE";
+
+export interface DocumentListItem {
+  id: string;
+  employee_id: string | null;
+  type: string;
+  uploaded_by: string;
+  visibility: DocumentVisibility;
+  created_at: string;
+}
+
+export interface DocumentDownloadResponse {
+  url: string;
+  expires_at: string;
+}
+
 export interface TokenResponse {
   access_token: string;
   token_type: string;
