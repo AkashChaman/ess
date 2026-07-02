@@ -279,6 +279,16 @@ export interface DownloadResponse {
   expires_at: string;
 }
 
+// Notifications
+export interface NotificationItem {
+  id: string;
+  employee_id: string;
+  type: string;
+  message: string;
+  read_at: string | null;
+  created_at: string;
+}
+
 // Documents
 export type DocumentVisibility = "PRIVATE" | "ORG_WIDE";
 

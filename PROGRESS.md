@@ -21,7 +21,7 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 ## Phase 3 — Payslips & Documents (Week 8-9)
 - [x] 3.1 — Payslip module (PAY-01 to PAY-04) — bulk upload + PDF gen, list, signed download, notifications, /payslips, /admin/payslips
 - [x] 3.2 — Document management module (DOC-01 to DOC-03) — upload, list, signed download, delete, /documents, /admin/documents
-- [ ] 3.3 — Notifications — list/read/read-all endpoints, navbar bell + polling, wiring into Leave/Attendance/Payslip events
+- [x] 3.3 — Notifications — list/read/read-all endpoints, navbar bell + polling, wiring into Leave/Attendance/Payslip events
 
 ## Phase 4 — HR Admin Console (Week 9-10)
 - [ ] 4.1 — Admin dashboard & audit log (ADM-01, ADM-04) — KPIs endpoint, AuditLog helper wired into prior sensitive actions, /admin/dashboard, /admin/audit-log
@@ -41,7 +41,7 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 - [x] Phase 0 checkpoint — see summary below
 - [x] Phase 1 checkpoint — see summary below
 - [x] Phase 2 checkpoint
-- [ ] Phase 3 checkpoint
+- [x] Phase 3 checkpoint
 - [ ] Phase 4 checkpoint
 - [ ] Phase 5 checkpoint
 - [ ] Phase 6 checkpoint (final summary)
@@ -152,6 +152,14 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 - Frontend: `lib/types.ts` attendance types, `lib/api/attendance.ts` request module, `/attendance` page (large check-in/check-out button reflecting today's state, monthly table color-coded by status with a per-row "Regularize" action for LATE/HALF_DAY days), `/attendance/exceptions` page (MANAGER/HR_ADMIN-gated, approve/reject actions for pending regularization requests), and a new `/admin/attendance-settings` page (HR_ADMIN-only shift-start/late-threshold/half-day-threshold form) — added beyond the task prompt's literal `/attendance` + `/attendance/exceptions` frontend scope since the two new admin endpoints needed a UI consumer, consistent with the Task 2.2 Holiday-management-UI precedent. Sidebar updated with `/attendance/exceptions` (MANAGER/HR_ADMIN) and `/admin/attendance-settings` (HR_ADMIN, under Admin) links.
 - Verification: backend `ruff check app/ tests/` clean; `pytest tests/ -q` → 49 passed (16 new `test_attendance.py` cases — covering duplicate check-in, check-out-without-check-in, status computation via both unit-level service calls and an integration check-in→immediate-checkout HALF_DAY test, monthly summary, regularization ownership, manager approval setting status to PRESENT with `approver` populated, non-assigned-manager 403, exceptions-queue scoping, absent-day synthesis, and shift-config GET/PATCH/403 — plus 33 existing). Frontend `npx tsc --noEmit`, `npm run lint`, `npm run build` (22 routes) all clean. Live end-to-end `curl` smoke test against the real running backend: check-in → duplicate-check-in 409 → check-out → double-check-out 409 → monthly summary (absent days correctly synthesized for past weekdays) → regularize → manager exceptions queue shows it → manager approves → attendance status flips to PRESENT and `approver` populated correctly → shift-config GET/PATCH as HR_ADMIN → 403 as plain employee → notification row confirmed inserted directly via DB query (no `/notifications` endpoint exists yet — out of this task's scope). All ad hoc smoke-test employees/attendance rows/regularization requests/notifications deleted from the dev DB afterward; both dev servers stopped. Full interactive browser click-through was **not** performed — no browser-automation tool is available in this environment, same limitation noted in Tasks 1.4/2.1/2.2; the three new routes were confirmed reachable (200) via the running `next dev` server.
 
+### Task 3.3
+- Backend: `app/api/v1/notifications.py` — `GET /notifications` (own, most-recent-first), `PATCH /notifications/read-all` (registered before `/{id}/read` to prevent path-collision where "read-all" would be misrouted as a `notification_id`), `PATCH /notifications/{id}/read` (404 on cross-employee access, idempotent). Wired into `app/main.py`.
+- **Notification rows already existed from prior tasks**: leave approval/rejection (Task 2.2), attendance regularization decision (Task 2.3), and payslip bulk-upload (Task 3.1) all already inserted `Notification` rows — this task only required the read-side endpoints.
+- Schema (`NotificationRead`) was already complete from Task 1.2; no schema changes needed.
+- 8 tests (`test_notifications.py`): own-only list, most-recent-first order (fixed by using explicit `created_at` offsets — `server_default=func.now()` gives same timestamp for same-second inserts), read/unread flag in list, mark-single-read sets `read_at`, idempotency (same `read_at` on double-mark), cross-employee 404, mark-all-read clears all unread, mark-all-read doesn't affect other employee's notifications. All 8/8 pass; full suite 79/79.
+- Frontend: `lib/types.ts` `NotificationItem`, `lib/api/notifications.ts` (`listNotifications`, `markRead`, `markAllRead`). `Navbar.tsx` rebuilt to include `NotificationBell` component — blue dot on unread rows, red badge with count, dropdown with 20-item scrollable list, "Mark all read" button (hidden when count = 0), click-outside close. React Query `refetchInterval: 60_000` for 60-second polling while the app is active.
+- Verification: backend `ruff check app/ tests/` ✅; `pytest tests/ -q` → 79/79 ✅. Frontend `npx tsc --noEmit` ✅, `npm run build` ✅ (25 routes unchanged). Full interactive browser click-through not performed — same environment limitation as prior tasks.
+
 ## Phase Summaries
 
 ### Phase 0 — Planning & Project Setup ✅
@@ -212,6 +220,35 @@ every later phase builds on top of.
   scope, in 1.4) — both flagged inline in their task notes above since
   neither changes business behavior the user specified. Proceeding to
   Phase 2 (Employee Profile, Leave, Attendance modules).
+
+### Phase 3 — Payslips & Documents ✅
+Covers PAY-01–PAY-04 (payslip PDF generation, bulk upload, employee list + download),
+DOC-01–DOC-03 (document upload/list/download/delete with visibility gating), and the
+notification read-side (LEAV-04/ATT/PAY-04 notification wiring was done inline in each
+prior task; this phase adds the read endpoints and the frontend bell).
+
+- 3.1: Payslip module — ReportLab PDF generation, all-or-nothing bulk upload with
+  two-phase validation (unknown employee IDs abort before any DB writes),
+  presigned download (5-min TTL, `file_url` is S3 key never exposed to clients),
+  payslip-published notification per employee in the batch.
+- 3.2: Document module — `PRIVATE`/`ORG_WIDE` visibility system, HR_ADMIN can publish
+  org-wide or issue to a specific employee vault, employees always upload private to
+  own vault, download guarded by `_can_see` returning 403 (not 404) on access denial,
+  `GET /admin/documents` with optional `employee_id` filter for HR browsing.
+- 3.3: Notification read-side — `GET /notifications`, `PATCH /notifications/read-all`
+  (registered before `/{id}/read` to avoid path collision), `PATCH /notifications/{id}/read`
+  (idempotent, cross-employee 404). Navbar bell with 60-second React Query polling,
+  unread badge, dropdown list, mark-all-read action.
+- Re-verified at checkpoint time: backend `ruff check app/ tests/` ✅,
+  `pytest tests/ -q` → 79/79 ✅ (10 payslip + 12 document + 8 notification + 49 existing).
+  Frontend `npx tsc --noEmit` ✅, `npm run build` ✅ (25 routes). All new endpoints
+  covered by mocked-S3 tests where S3 calls are involved.
+- No schema migrations were needed in Phase 3 — the `Payslip`, `Document`, and
+  `Notification` tables were all provisioned in the Phase 1 Prisma schema. The
+  payslip PDF library was swapped from WeasyPrint (broken import chain) to ReportLab
+  as the only external-dependency change.
+- Proceeding to Phase 4 (HR Admin Console — dashboard, audit log, employee directory
+  polish).
 
 ### Phase 2 — Core HR Modules ✅
 Covers EMP-01–EMP-05 (profile self-service + photo upload + admin CRUD),
