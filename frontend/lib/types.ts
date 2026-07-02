@@ -247,6 +247,38 @@ export interface ShiftConfigUpdateRequest {
   half_day_threshold_hours?: number;
 }
 
+export interface PayslipListItem {
+  id: string;
+  pay_period: string;
+  gross: number;
+  deductions: number;
+  net_pay: number;
+  published_at: string | null;
+}
+
+export interface BulkUploadRow {
+  employee_id: string;
+  gross: number;
+  deductions: number;
+  net_pay: number;
+}
+
+export interface BulkUploadRequest {
+  pay_period: string;
+  rows: BulkUploadRow[];
+}
+
+export interface BulkUploadResponse {
+  pay_period: string;
+  created_count: number;
+  payslip_ids: string[];
+}
+
+export interface DownloadResponse {
+  url: string;
+  expires_at: string;
+}
+
 export interface TokenResponse {
   access_token: string;
   token_type: string;

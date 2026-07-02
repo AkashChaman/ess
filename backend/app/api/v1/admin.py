@@ -13,6 +13,8 @@ from app.models.employee import Employee
 from app.models.enums import EmployeeStatus, Role
 from app.models.holiday import Holiday
 from app.models.leave import LeaveType
+from app.models.notification import Notification
+from app.models.payslip import Payslip
 from app.models.shift_config import ShiftConfig
 from app.schemas.attendance import ShiftConfigRead, ShiftConfigUpdate
 from app.schemas.employee import (
@@ -24,7 +26,11 @@ from app.schemas.employee import (
     EmployeeRead,
 )
 from app.schemas.leave import HolidayCreate, HolidayRead, LeaveTypeCreate, LeaveTypeRead, LeaveTypeUpdate
+from app.schemas.payslip import BulkUploadRequest, BulkUploadResponse
+from app.core.time import utcnow
 from app.services.attendance import get_shift_config
+from app.services.payslip import generate_payslip_pdf
+from app.services.storage import upload_payslip_pdf
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -296,3 +302,95 @@ async def update_shift_config_route(
     await db.commit()
     await db.refresh(config)
     return config
+
+
+@router.post("/payslips/bulk-upload", response_model=BulkUploadResponse, status_code=status.HTTP_201_CREATED)
+async def bulk_upload_payslips(
+    body: BulkUploadRequest,
+    db: AsyncSession = Depends(get_db),
+    _actor: Employee = Depends(_hr_admin_only),
+) -> BulkUploadResponse:
+    # Phase 1 — validate all employee_ids before touching the DB or generating
+    # PDFs (all-or-nothing: one bad ID aborts the whole batch, PAY-02).
+    employee_map: dict[str, Employee] = {}
+    unknown_ids: list[str] = []
+    for row in body.rows:
+        if row.employee_id in employee_map:
+            continue
+        emp = await db.get(Employee, row.employee_id)
+        if emp is None:
+            unknown_ids.append(row.employee_id)
+        else:
+            employee_map[row.employee_id] = emp
+
+    if unknown_ids:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail={"message": "Unknown employee_id(s) — no rows committed", "unknown_ids": unknown_ids},
+        )
+
+    # Check for duplicates within this pay period (unique constraint is
+    # employee_id + pay_period); surface pre-flight rather than letting the
+    # DB raise an integrity error mid-batch.
+    existing = (
+        await db.execute(
+            select(Payslip.employee_id).where(
+                Payslip.pay_period == body.pay_period,
+                Payslip.employee_id.in_(list(employee_map.keys())),
+            )
+        )
+    ).scalars().all()
+    if existing:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            detail={
+                "message": f"Payslips already exist for pay_period '{body.pay_period}'",
+                "duplicate_employee_ids": list(existing),
+            },
+        )
+
+    # Phase 2 — generate PDFs, upload, insert rows + notifications.
+    published_at = utcnow()
+    payslip_ids: list[str] = []
+
+    for row in body.rows:
+        emp = employee_map[row.employee_id]
+        payslip_id = generate_id("pay")
+
+        pdf_bytes = generate_payslip_pdf(
+            employee_name=emp.name,
+            employee_code=emp.employee_code,
+            pay_period=body.pay_period,
+            gross=row.gross,
+            deductions=row.deductions,
+            net_pay=row.net_pay,
+        )
+        # Store the S3 key (not a public URL) so the download endpoint can
+        # generate a short-lived presigned URL each time.
+        s3_key = f"payslips/{body.pay_period}/{payslip_id}.pdf"
+        upload_payslip_pdf(s3_key, pdf_bytes)
+
+        db.add(
+            Payslip(
+                id=payslip_id,
+                employee_id=emp.id,
+                pay_period=body.pay_period,
+                gross=row.gross,
+                deductions=row.deductions,
+                net_pay=row.net_pay,
+                file_url=s3_key,
+                published_at=published_at,
+            )
+        )
+        db.add(
+            Notification(
+                id=generate_id("notif"),
+                employee_id=emp.id,
+                type="payslip.published",
+                message=f"Your payslip for {body.pay_period} has been published.",
+            )
+        )
+        payslip_ids.append(payslip_id)
+
+    await db.commit()
+    return BulkUploadResponse(pay_period=body.pay_period, created_count=len(payslip_ids), payslip_ids=payslip_ids)

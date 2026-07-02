@@ -73,6 +73,14 @@ export function Sidebar() {
             >
               Attendance Settings
             </Link>
+            <Link
+              href="/admin/payslips"
+              className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                pathname?.startsWith("/admin/payslips") ? "bg-primary-50 text-primary-700" : "text-neutral-600 hover:bg-neutral-100"
+              }`}
+            >
+              Payslips
+            </Link>
           </>
         )}
 

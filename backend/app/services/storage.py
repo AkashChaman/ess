@@ -1,9 +1,13 @@
+import datetime
 import io
 
 import boto3
+from botocore.config import Config
 from PIL import Image, UnidentifiedImageError
 
 from app.core.config import settings
+
+PAYSLIP_PRESIGN_SECONDS = 300  # 5-minute signed URL lifetime
 
 MAX_PHOTO_BYTES = 2 * 1024 * 1024
 ALLOWED_PHOTO_CONTENT_TYPES = {"image/jpeg", "image/png"}
@@ -66,3 +70,32 @@ def upload_employee_photo(employee_id: str, raw: bytes, content_type: str) -> st
     if settings.s3_endpoint:
         return f"{settings.s3_endpoint}/{settings.s3_bucket}/{key}"
     return f"https://{settings.s3_bucket}.s3.{settings.s3_region}.amazonaws.com/{key}"
+
+
+def upload_payslip_pdf(key: str, pdf_bytes: bytes) -> None:
+    """Upload a payslip PDF to S3 under the given key (private, no public ACL)."""
+    _s3_client().put_object(
+        Bucket=settings.s3_bucket,
+        Key=key,
+        Body=pdf_bytes,
+        ContentType="application/pdf",
+    )
+
+
+def generate_presigned_url(key: str) -> tuple[str, datetime.datetime]:
+    """Return a short-lived presigned GET URL for a private S3 object."""
+    client = boto3.client(
+        "s3",
+        endpoint_url=settings.s3_endpoint or None,
+        aws_access_key_id=settings.s3_access_key_id or None,
+        aws_secret_access_key=settings.s3_secret_access_key or None,
+        region_name=settings.s3_region,
+        config=Config(signature_version="s3v4"),
+    )
+    url = client.generate_presigned_url(
+        "get_object",
+        Params={"Bucket": settings.s3_bucket, "Key": key},
+        ExpiresIn=PAYSLIP_PRESIGN_SECONDS,
+    )
+    expires_at = datetime.datetime.utcnow() + datetime.timedelta(seconds=PAYSLIP_PRESIGN_SECONDS)
+    return url, expires_at
