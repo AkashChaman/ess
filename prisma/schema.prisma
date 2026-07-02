@@ -104,6 +104,9 @@ model Employee {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([email])
+  @@index([name])
+  @@index([status])
+  @@index([designation])
   @@index([departmentId])
   @@index([managerId])
   @@map("employees")

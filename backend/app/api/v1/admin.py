@@ -1,6 +1,9 @@
+import csv
 import datetime
+import io
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -116,6 +119,55 @@ async def list_employees(
         for e in employees
     ]
     return EmployeeListResponse(items=items, total=total, page=page, page_size=page_size)
+
+
+@router.get("/employees/export-csv")
+async def export_employees_csv(
+    db: AsyncSession = Depends(get_db),
+    _employee: Employee = Depends(_hr_admin_only),
+    search: str | None = None,
+    department_id: str | None = None,
+    designation: str | None = None,
+    status_filter: EmployeeStatus | None = None,
+) -> StreamingResponse:
+    query = select(Employee).options(selectinload(Employee.department))
+
+    if search:
+        like = f"%{search}%"
+        query = query.where((Employee.name.ilike(like)) | (Employee.email.ilike(like)))
+    if department_id:
+        query = query.where(Employee.department_id == department_id)
+    if designation:
+        query = query.where(Employee.designation == designation)
+    if status_filter:
+        query = query.where(Employee.status == status_filter)
+
+    employees = (await db.execute(query.order_by(Employee.name))).scalars().all()
+
+    buf = io.StringIO()
+    writer = csv.DictWriter(
+        buf,
+        fieldnames=["id", "employee_code", "name", "email", "department", "designation", "status", "joining_date"],
+    )
+    writer.writeheader()
+    for e in employees:
+        writer.writerow({
+            "id": e.id,
+            "employee_code": e.employee_code,
+            "name": e.name,
+            "email": e.email,
+            "department": e.department.name if e.department else "",
+            "designation": e.designation or "",
+            "status": e.status.value,
+            "joining_date": str(e.joining_date) if e.joining_date else "",
+        })
+
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=employees.csv"},
+    )
 
 
 @router.post("/employees", response_model=EmployeeRead, status_code=status.HTTP_201_CREATED)

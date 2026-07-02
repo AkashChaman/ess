@@ -56,3 +56,16 @@ export async function deactivateEmployee(id: string) {
   const res = await apiClient.post(`/admin/employees/${id}/deactivate`);
   return res.data;
 }
+
+export async function exportEmployeesCsv(params: Omit<EmployeeListParams, "page" | "page_size">): Promise<void> {
+  const res = await apiClient.get<Blob>("/admin/employees/export-csv", {
+    params,
+    responseType: "blob",
+  });
+  const url = URL.createObjectURL(res.data);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "employees.csv";
+  a.click();
+  URL.revokeObjectURL(url);
+}

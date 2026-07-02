@@ -4,7 +4,7 @@ import { isAxiosError } from "axios";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 
-import { createEmployee, deactivateEmployee, listEmployees, updateEmployee } from "@/lib/api/employees";
+import { createEmployee, deactivateEmployee, exportEmployeesCsv, listEmployees, updateEmployee } from "@/lib/api/employees";
 import type { EmployeeAdminUpdateRequest, EmployeeCreateRequest, EmployeeListItem, EmployeeStatus } from "@/lib/types";
 
 const STATUS_BADGE: Record<EmployeeStatus, string> = {
@@ -203,6 +203,7 @@ export default function AdminEmployeesPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<EmployeeListItem | null>(null);
   const [deactivatingId, setDeactivatingId] = useState<string | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-employees", search, statusFilter, page],
@@ -229,13 +230,33 @@ export default function AdminEmployeesPage() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-semibold text-neutral-900">Employee Directory</h1>
-        <button
-          type="button"
-          onClick={() => setShowCreateModal(true)}
-          className="rounded-md bg-primary-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-700"
-        >
-          New Employee
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={isExporting}
+            onClick={async () => {
+              setIsExporting(true);
+              try {
+                await exportEmployeesCsv({
+                  search: search || undefined,
+                  status_filter: statusFilter || undefined,
+                });
+              } finally {
+                setIsExporting(false);
+              }
+            }}
+            className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-60"
+          >
+            {isExporting ? "Exporting…" : "Export CSV"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            className="rounded-md bg-primary-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-700"
+          >
+            New Employee
+          </button>
+        </div>
       </div>
 
       <div className="flex gap-3">

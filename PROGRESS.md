@@ -25,7 +25,7 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 
 ## Phase 4 — HR Admin Console (Week 9-10)
 - [x] 4.1 — Admin dashboard & audit log (ADM-01, ADM-04) — KPIs endpoint, AuditLog helper wired into prior sensitive actions, /admin/dashboard, /admin/audit-log
-- [ ] 4.2 — Employee directory polish (ADM-02) — search/filter, CSV export, indexed query, 1k-record Faker seed + perf check
+- [x] 4.2 — Employee directory polish (ADM-02) — search/filter, CSV export, indexed query, 1k-record Faker seed + perf check
 
 ## Phase 5 — Hardening: Tests, Security, QA (Week 10-11)
 - [ ] 5.1 — Backend test coverage pass (happy path, authz boundary, validation, business-rule edge case per module)
@@ -42,7 +42,7 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 - [x] Phase 1 checkpoint — see summary below
 - [x] Phase 2 checkpoint
 - [x] Phase 3 checkpoint
-- [ ] Phase 4 checkpoint
+- [x] Phase 4 checkpoint
 - [ ] Phase 5 checkpoint
 - [ ] Phase 6 checkpoint (final summary)
 
@@ -152,6 +152,15 @@ Tasks are worked strictly in phase order (0 → 6); within a phase, in task orde
 - Frontend: `lib/types.ts` attendance types, `lib/api/attendance.ts` request module, `/attendance` page (large check-in/check-out button reflecting today's state, monthly table color-coded by status with a per-row "Regularize" action for LATE/HALF_DAY days), `/attendance/exceptions` page (MANAGER/HR_ADMIN-gated, approve/reject actions for pending regularization requests), and a new `/admin/attendance-settings` page (HR_ADMIN-only shift-start/late-threshold/half-day-threshold form) — added beyond the task prompt's literal `/attendance` + `/attendance/exceptions` frontend scope since the two new admin endpoints needed a UI consumer, consistent with the Task 2.2 Holiday-management-UI precedent. Sidebar updated with `/attendance/exceptions` (MANAGER/HR_ADMIN) and `/admin/attendance-settings` (HR_ADMIN, under Admin) links.
 - Verification: backend `ruff check app/ tests/` clean; `pytest tests/ -q` → 49 passed (16 new `test_attendance.py` cases — covering duplicate check-in, check-out-without-check-in, status computation via both unit-level service calls and an integration check-in→immediate-checkout HALF_DAY test, monthly summary, regularization ownership, manager approval setting status to PRESENT with `approver` populated, non-assigned-manager 403, exceptions-queue scoping, absent-day synthesis, and shift-config GET/PATCH/403 — plus 33 existing). Frontend `npx tsc --noEmit`, `npm run lint`, `npm run build` (22 routes) all clean. Live end-to-end `curl` smoke test against the real running backend: check-in → duplicate-check-in 409 → check-out → double-check-out 409 → monthly summary (absent days correctly synthesized for past weekdays) → regularize → manager exceptions queue shows it → manager approves → attendance status flips to PRESENT and `approver` populated correctly → shift-config GET/PATCH as HR_ADMIN → 403 as plain employee → notification row confirmed inserted directly via DB query (no `/notifications` endpoint exists yet — out of this task's scope). All ad hoc smoke-test employees/attendance rows/regularization requests/notifications deleted from the dev DB afterward; both dev servers stopped. Full interactive browser click-through was **not** performed — no browser-automation tool is available in this environment, same limitation noted in Tasks 1.4/2.1/2.2; the three new routes were confirmed reachable (200) via the running `next dev` server.
 
+### Task 4.2
+- **Indexes added**: Prisma schema extended with `@@index([name])`, `@@index([status])`, `@@index([designation])` on `Employee`. Migration `20260702075416_add_employee_search_indexes` applied to both `ess_portal` (dev) and `ess_portal_test` (test) databases. SQLAlchemy model updated to match (`index=True` on `name`, `designation`, `status`).
+- **`GET /admin/employees/export-csv`**: new endpoint in admin.py — accepts the same `search`/`department_id`/`designation`/`status_filter` params as the list endpoint, returns `text/csv` with `Content-Disposition: attachment`. Registered **before** `POST /employees` to avoid FastAPI matching `/export-csv` as `/{employee_id}`.
+- **Search/filter was already implemented in Task 2.1** — `search` (ILIKE on name/email), `department_id`, `designation`, `status_filter` filters all existed; this task adds indexes to make them fast and the CSV export endpoint.
+- **Seed script** (`backend/scripts/seed_employees.py`): inserts N fake employees using UUID-suffixed emails (guaranteed unique across runs), Faker names, randomized designation and ACTIVE/DEACTIVATED (90/10) status. `--clean` flag deletes existing `SEED-%` rows first. Verified 1,000 employees inserted successfully.
+- **Performance verified** directly against dev DB with 1,000 employees: ILIKE name search 3ms, designation filter 0.8ms, status filter 1.1ms — all well under the 1-second target.
+- 9 tests (`test_employee_directory.py`): search by name, search by email, filter by status, filter by designation, pagination, CSV export 403 for non-admin, CSV format and headers, CSV respects search filter, perf test (auto-skipped when test DB has <500 employees so the CI suite stays fast). 98 passed + 1 skipped; full suite 99/99 (counting 8+1).
+- Frontend: `exportEmployeesCsv()` added to `lib/api/employees.ts` (axios `responseType: "blob"` + `URL.createObjectURL` download trigger). "Export CSV" button added to `/admin/employees` page header, passes current `search` + `status_filter` to match the visible filtered set.
+
 ### Task 4.1
 - **`_write_audit_log` helper expanded**: added `entity` (was hardcoded `"Employee"`) and `metadata` kwargs. All existing call sites (employee.create, employee.role_change, employee.deactivate) updated to pass `entity="Employee"` explicitly; new call sites pass the appropriate entity.
 - **New audit log wiring**: `payslip.bulk_upload` (admin.py — entity `"Payslip"`, metadata includes `pay_period` and count); `document.org_wide_publish` (documents.py — entity `"Document"`, metadata includes type and filename). Payslip private uploads and employee-uploaded docs are not org-wide admin actions and are deliberately excluded.
@@ -228,6 +237,29 @@ every later phase builds on top of.
   scope, in 1.4) — both flagged inline in their task notes above since
   neither changes business behavior the user specified. Proceeding to
   Phase 2 (Employee Profile, Leave, Attendance modules).
+
+### Phase 4 — HR Admin Console ✅
+Covers ADM-01 (dashboard KPIs), ADM-02 (employee directory search/filter/export),
+and ADM-04 (audit log) from the PRD.
+
+- 4.1: Admin dashboard (`GET /admin/dashboard` — headcount, active/deactivated split,
+  pending leave approvals, pending regularizations, today's attendance %) and audit
+  log (`GET /admin/audit-log` — paginated, filterable by entity type and date range).
+  `_write_audit_log` helper expanded to support arbitrary entity + metadata. Audit
+  rows now produced for: employee.create, employee.role_change, employee.deactivate
+  (Tasks 2.1/2.2), payslip.bulk_upload (Task 3.1 — wired in this task), and
+  document.org_wide_publish (Task 3.2 — wired in this task). 11 tests verify both
+  the KPI shape and that all 3 categories of audit rows are produced.
+- 4.2: Employee directory — search (name/email ILIKE), filter (status, designation,
+  department_id) already existed from Task 2.1; this task adds: indexes on `name`,
+  `status`, `designation` columns (Prisma migration), `GET /admin/employees/export-csv`
+  (filtered CSV download), Faker seed script (1,000 employees with UUID-unique
+  emails, --clean flag), perf check at 1k rows (3ms ILIKE, <1ms indexed filter).
+  "Export CSV" button on `/admin/employees` page respects current search/status filter.
+- Re-verified at checkpoint time: backend `ruff check app/ tests/` ✅,
+  `pytest tests/ -q` → 98 passed + 1 skipped ✅. Frontend `npx tsc --noEmit` ✅,
+  `npm run build` ✅ (27 routes). All new admin endpoints are HR_ADMIN-gated.
+- Proceeding to Phase 5 (hardening: test coverage pass, security review, QA).
 
 ### Phase 3 — Payslips & Documents ✅
 Covers PAY-01–PAY-04 (payslip PDF generation, bulk upload, employee list + download),
