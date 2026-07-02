@@ -279,6 +279,33 @@ export interface DownloadResponse {
   expires_at: string;
 }
 
+// Dashboard & Audit Log
+export interface DashboardKPIs {
+  total_headcount: number;
+  active_count: number;
+  deactivated_count: number;
+  pending_leave_approvals: number;
+  pending_regularizations: number;
+  today_attendance_percentage: number;
+}
+
+export interface AuditLogItem {
+  id: string;
+  actor_id: string;
+  action: string;
+  entity: string;
+  entity_id: string;
+  timestamp: string;
+  metadata: Record<string, unknown> | null;
+}
+
+export interface AuditLogPage {
+  items: AuditLogItem[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
 // Notifications
 export interface NotificationItem {
   id: string;

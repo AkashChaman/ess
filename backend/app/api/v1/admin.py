@@ -1,4 +1,7 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+import datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -7,16 +10,21 @@ from app.api.deps import require_role
 from app.core.database import get_db
 from app.core.ids import generate_id
 from app.core.security import hash_password
+from app.core.time import utcnow
+from app.models.attendance import Attendance, RegularizationRequest
 from app.models.audit_log import AuditLog
 from app.models.department import Department
+from app.models.document import Document
 from app.models.employee import Employee
-from app.models.enums import EmployeeStatus, Role
+from app.models.enums import AttendanceStatus, EmployeeStatus, RequestStatus, Role
 from app.models.holiday import Holiday
-from app.models.leave import LeaveType
+from app.models.leave import LeaveRequest, LeaveType
 from app.models.notification import Notification
 from app.models.payslip import Payslip
 from app.models.shift_config import ShiftConfig
 from app.schemas.attendance import ShiftConfigRead, ShiftConfigUpdate
+from app.schemas.audit_log import AuditLogRead
+from app.schemas.document import DocumentListItem
 from app.schemas.employee import (
     DeactivateResponse,
     EmployeeAdminUpdate,
@@ -25,11 +33,8 @@ from app.schemas.employee import (
     EmployeeListResponse,
     EmployeeRead,
 )
-from app.models.document import Document
-from app.schemas.document import DocumentListItem
 from app.schemas.leave import HolidayCreate, HolidayRead, LeaveTypeCreate, LeaveTypeRead, LeaveTypeUpdate
 from app.schemas.payslip import BulkUploadRequest, BulkUploadResponse
-from app.core.time import utcnow
 from app.services.attendance import get_shift_config
 from app.services.payslip import generate_payslip_pdf
 from app.services.storage import upload_payslip_pdf
@@ -46,14 +51,23 @@ async def _get_employee_or_404(db: AsyncSession, employee_id: str) -> Employee:
     return employee
 
 
-async def _write_audit_log(db: AsyncSession, *, actor_id: str, action: str, entity_id: str) -> None:
+async def _write_audit_log(
+    db: AsyncSession,
+    *,
+    actor_id: str,
+    action: str,
+    entity: str = "Employee",
+    entity_id: str,
+    metadata: dict | None = None,
+) -> None:
     db.add(
         AuditLog(
             id=generate_id("audit"),
             actor_id=actor_id,
             action=action,
-            entity="Employee",
+            entity=entity,
             entity_id=entity_id,
+            metadata_=metadata,
         )
     )
 
@@ -394,6 +408,14 @@ async def bulk_upload_payslips(
         )
         payslip_ids.append(payslip_id)
 
+    await _write_audit_log(
+        db,
+        actor_id=_actor.id,
+        action="payslip.bulk_upload",
+        entity="Payslip",
+        entity_id=body.pay_period,
+        metadata={"pay_period": body.pay_period, "count": len(payslip_ids)},
+    )
     await db.commit()
     return BulkUploadResponse(pay_period=body.pay_period, created_count=len(payslip_ids), payslip_ids=payslip_ids)
 
@@ -411,3 +433,115 @@ async def list_documents_admin(
     if employee_id is not None:
         query = query.where(Document.employee_id == employee_id)
     return list((await db.execute(query.order_by(Document.created_at.desc()))).scalars().all())
+
+
+# ── Dashboard ─────────────────────────────────────────────────────────────────
+
+class DashboardKPIs(BaseModel):
+    total_headcount: int
+    active_count: int
+    deactivated_count: int
+    pending_leave_approvals: int
+    pending_regularizations: int
+    today_attendance_percentage: float
+
+
+@router.get("/dashboard", response_model=DashboardKPIs)
+async def get_dashboard(
+    _actor: Employee = Depends(_hr_admin_only),
+    db: AsyncSession = Depends(get_db),
+) -> DashboardKPIs:
+    today = datetime.date.today()
+
+    total = (await db.execute(select(func.count()).select_from(Employee))).scalar_one()
+    active = (
+        await db.execute(select(func.count()).select_from(Employee).where(Employee.status == EmployeeStatus.ACTIVE))
+    ).scalar_one()
+    deactivated = (
+        await db.execute(select(func.count()).select_from(Employee).where(Employee.status == EmployeeStatus.DEACTIVATED))
+    ).scalar_one()
+
+    pending_leave = (
+        await db.execute(
+            select(func.count()).select_from(LeaveRequest).where(LeaveRequest.status == RequestStatus.PENDING)
+        )
+    ).scalar_one()
+
+    pending_reg = (
+        await db.execute(
+            select(func.count()).select_from(RegularizationRequest).where(
+                RegularizationRequest.status == RequestStatus.PENDING
+            )
+        )
+    ).scalar_one()
+
+    # Today's attendance: employees who have checked in today / active headcount
+    checked_in_today = (
+        await db.execute(
+            select(func.count()).select_from(Attendance).where(
+                Attendance.date == today,
+                Attendance.status != AttendanceStatus.ABSENT,
+            )
+        )
+    ).scalar_one()
+    today_pct = (checked_in_today / active * 100) if active > 0 else 0.0
+
+    return DashboardKPIs(
+        total_headcount=total,
+        active_count=active,
+        deactivated_count=deactivated,
+        pending_leave_approvals=pending_leave,
+        pending_regularizations=pending_reg,
+        today_attendance_percentage=round(today_pct, 1),
+    )
+
+
+# ── Audit log ─────────────────────────────────────────────────────────────────
+
+class AuditLogPage(BaseModel):
+    items: list[AuditLogRead]
+    total: int
+    page: int
+    page_size: int
+
+
+@router.get("/audit-log", response_model=AuditLogPage)
+async def list_audit_log(
+    _actor: Employee = Depends(_hr_admin_only),
+    db: AsyncSession = Depends(get_db),
+    entity: str | None = None,
+    date_from: datetime.date | None = Query(default=None),
+    date_to: datetime.date | None = Query(default=None),
+    page: int = 1,
+    page_size: int = 20,
+) -> AuditLogPage:
+    base = select(AuditLog)
+    count_base = select(func.count()).select_from(AuditLog)
+
+    if entity:
+        base = base.where(AuditLog.entity == entity)
+        count_base = count_base.where(AuditLog.entity == entity)
+    if date_from:
+        dt_from = datetime.datetime.combine(date_from, datetime.time.min)
+        base = base.where(AuditLog.timestamp >= dt_from)
+        count_base = count_base.where(AuditLog.timestamp >= dt_from)
+    if date_to:
+        dt_to = datetime.datetime.combine(date_to, datetime.time.max)
+        base = base.where(AuditLog.timestamp <= dt_to)
+        count_base = count_base.where(AuditLog.timestamp <= dt_to)
+
+    total = (await db.execute(count_base)).scalar_one()
+    rows = (
+        await db.execute(
+            base.order_by(AuditLog.timestamp.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).scalars().all()
+
+    return AuditLogPage(
+        items=[AuditLogRead.model_validate(r) for r in rows],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )

@@ -89,6 +89,14 @@ export function Sidebar() {
             >
               Documents
             </Link>
+            <Link
+              href="/admin/audit-log"
+              className={`rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                pathname?.startsWith("/admin/audit-log") ? "bg-primary-50 text-primary-700" : "text-neutral-600 hover:bg-neutral-100"
+              }`}
+            >
+              Audit Log
+            </Link>
           </>
         )}
 

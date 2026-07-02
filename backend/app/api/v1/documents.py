@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_active_employee
 from app.core.database import get_db
 from app.core.ids import generate_id
+from app.models.audit_log import AuditLog
 from app.models.document import Document
 from app.models.employee import Employee
 from app.models.enums import DocumentVisibility, Role
@@ -83,6 +84,17 @@ async def upload_doc(
         visibility=visibility,
     )
     db.add(doc)
+    if visibility == DocumentVisibility.ORG_WIDE:
+        db.add(
+            AuditLog(
+                id=generate_id("audit"),
+                actor_id=employee.id,
+                action="document.org_wide_publish",
+                entity="Document",
+                entity_id=doc_id,
+                metadata_={"type": type, "filename": file.filename},
+            )
+        )
     await db.commit()
     await db.refresh(doc)
     return doc
