@@ -155,7 +155,7 @@ function UploadForm({ onSuccess }: { onSuccess: () => void }) {
             ref={fileRef}
             type="file"
             accept=".pdf,.jpg,.jpeg,.png"
-            className="w-full text-sm"
+            className="min-w-full text-sm"
           />
         </div>
       </div>
@@ -192,7 +192,7 @@ export default function AdminDocumentsPage() {
         onSuccess={() => qc.invalidateQueries({ queryKey: ["admin-documents"] })}
       />
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <label className="text-xs font-medium text-neutral-500">
           Filter by Employee ID
         </label>
@@ -201,7 +201,7 @@ export default function AdminDocumentsPage() {
           value={employeeFilter}
           onChange={(e) => setEmployeeFilter(e.target.value)}
           placeholder="emp_…"
-          className="w-64 rounded-md border border-neutral-300 px-3 py-1 text-sm font-mono"
+          className="w-full rounded-md border border-neutral-300 px-3 py-1 text-sm font-mono sm:w-64"
         />
         {employeeFilter && (
           <button
@@ -221,8 +221,8 @@ export default function AdminDocumentsPage() {
       )}
 
       {!isLoading && data && data.length > 0 && (
-        <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
-          <table className="w-full text-sm">
+        <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+          <table className="min-w-full text-sm">
             <thead className="bg-neutral-50 text-left text-xs font-medium uppercase tracking-wide text-neutral-500">
               <tr>
                 <th className="px-4 py-2">Type</th>

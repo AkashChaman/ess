@@ -152,8 +152,8 @@ export default function AdminPayslipsPage() {
 
         <p className="text-xs text-neutral-400">CSV format: employee_id, gross, deductions, net_pay (header row optional)</p>
 
-        <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
-          <table className="w-full text-sm">
+        <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+          <table className="min-w-full text-sm">
             <thead className="bg-neutral-50 text-left text-xs font-medium uppercase tracking-wide text-neutral-500">
               <tr>
                 <th className="px-3 py-2">Employee ID</th>

@@ -89,13 +89,25 @@ function NotificationBell() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [open]);
 
+  // Close on Escape key
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
   return (
     <div ref={dropdownRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="relative flex items-center rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
+        aria-expanded={open}
+        aria-haspopup="true"
         aria-label="Notifications"
+        className="relative flex items-center rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900"
       >
         <BellIcon />
         {unreadCount > 0 && (
@@ -141,38 +153,77 @@ function NotificationBell() {
   );
 }
 
-export function Navbar() {
+function HamburgerIcon() {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="h-5 w-5">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+    </svg>
+  );
+}
+
+export function Navbar({ onMenuToggle }: { onMenuToggle?: () => void }) {
   const { user, logout } = useAuth();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   async function handleLogout() {
     await logout();
     router.push("/login");
   }
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
+    function onClickOutside(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+    }
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onClickOutside);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onClickOutside);
+    };
+  }, [menuOpen]);
+
   const displayName = user?.name ?? user?.email ?? "Account";
 
   return (
-    <header className="flex h-14 items-center justify-between border-b border-neutral-200 bg-white px-6">
-      <span className="text-base font-semibold text-neutral-900">ESS Portal</span>
+    <header className="flex h-14 items-center justify-between border-b border-neutral-200 bg-white px-4 sm:px-6">
+      <div className="flex items-center gap-2">
+        {/* Hamburger — mobile only */}
+        <button
+          type="button"
+          onClick={onMenuToggle}
+          aria-label="Open navigation menu"
+          className="rounded-md p-1.5 text-neutral-500 hover:bg-neutral-100 sm:hidden"
+        >
+          <HamburgerIcon />
+        </button>
+        <span className="text-base font-semibold text-neutral-900">ESS Portal</span>
+      </div>
 
       <div className="flex items-center gap-2">
         {user && <NotificationBell />}
 
-        <div className="relative">
+        <div ref={menuRef} className="relative">
           <button
             type="button"
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={() => setMenuOpen((o) => !o)}
+            aria-expanded={menuOpen}
+            aria-haspopup="menu"
             className="flex items-center gap-2 rounded-md px-2 py-1 text-sm font-medium text-neutral-700 hover:bg-neutral-100"
           >
             {displayName}
           </button>
 
           {menuOpen && (
-            <div className="absolute right-0 mt-1 w-40 rounded-md border border-neutral-200 bg-white py-1 shadow-md">
+            <div role="menu" className="absolute right-0 mt-1 w-40 rounded-md border border-neutral-200 bg-white py-1 shadow-md">
               <button
                 type="button"
+                role="menuitem"
                 onClick={handleLogout}
                 className="block w-full px-3 py-2 text-left text-sm text-neutral-700 hover:bg-neutral-100"
               >

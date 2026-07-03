@@ -47,56 +47,77 @@ function CreateEmployeeModal({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/30 px-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="create-emp-title" className="fixed inset-0 z-10 flex items-center justify-center bg-black/30 px-4">
       <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-lg">
-        <h2 className="mb-4 text-base font-semibold text-neutral-900">New Employee</h2>
+        <h2 id="create-emp-title" className="mb-4 text-base font-semibold text-neutral-900">New Employee</h2>
         <form onSubmit={handleSubmit} className="space-y-3">
-          <input
-            required
-            placeholder="Employee code"
-            value={form.employee_code}
-            onChange={(e) => setForm((f) => ({ ...f, employee_code: e.target.value }))}
-            className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-          />
-          <input
-            required
-            placeholder="Full name"
-            value={form.name}
-            onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-            className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-          />
-          <input
-            required
-            type="email"
-            placeholder="Email"
-            value={form.email}
-            onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-            className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-          />
-          <select
-            value={form.role}
-            onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as EmployeeCreateRequest["role"] }))}
-            className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-          >
-            <option value="EMPLOYEE">Employee</option>
-            <option value="MANAGER">Manager</option>
-            <option value="HR_ADMIN">HR Admin</option>
-          </select>
-          <input
-            placeholder="Designation"
-            value={form.designation ?? ""}
-            onChange={(e) => setForm((f) => ({ ...f, designation: e.target.value }))}
-            className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-          />
-          <input
-            required
-            placeholder="Temporary password"
-            value={form.temporary_password}
-            onChange={(e) => setForm((f) => ({ ...f, temporary_password: e.target.value }))}
-            className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
-          />
+          <div>
+            <label htmlFor="create-emp-code" className="mb-1 block text-xs font-medium text-neutral-500">Employee code</label>
+            <input
+              id="create-emp-code"
+              required
+              value={form.employee_code}
+              onChange={(e) => setForm((f) => ({ ...f, employee_code: e.target.value }))}
+              className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
+              autoFocus
+            />
+          </div>
+          <div>
+            <label htmlFor="create-emp-name" className="mb-1 block text-xs font-medium text-neutral-500">Full name</label>
+            <input
+              id="create-emp-name"
+              required
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="create-emp-email" className="mb-1 block text-xs font-medium text-neutral-500">Email</label>
+            <input
+              id="create-emp-email"
+              required
+              type="email"
+              value={form.email}
+              onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+              className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="create-emp-role" className="mb-1 block text-xs font-medium text-neutral-500">Role</label>
+            <select
+              id="create-emp-role"
+              value={form.role}
+              onChange={(e) => setForm((f) => ({ ...f, role: e.target.value as EmployeeCreateRequest["role"] }))}
+              className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
+            >
+              <option value="EMPLOYEE">Employee</option>
+              <option value="MANAGER">Manager</option>
+              <option value="HR_ADMIN">HR Admin</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="create-emp-designation" className="mb-1 block text-xs font-medium text-neutral-500">Designation</label>
+            <input
+              id="create-emp-designation"
+              value={form.designation ?? ""}
+              onChange={(e) => setForm((f) => ({ ...f, designation: e.target.value }))}
+              className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor="create-emp-pw" className="mb-1 block text-xs font-medium text-neutral-500">Temporary password</label>
+            <input
+              id="create-emp-pw"
+              required
+              type="password"
+              value={form.temporary_password}
+              onChange={(e) => setForm((f) => ({ ...f, temporary_password: e.target.value }))}
+              className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
+            />
+          </div>
 
-          {error && <p className="text-sm text-status-rejected">{error}</p>}
+          {error && <p role="alert" className="text-sm text-status-rejected">{error}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -149,29 +170,32 @@ function EditEmployeeModal({ employee, onClose }: { employee: EmployeeListItem; 
   }
 
   return (
-    <div className="fixed inset-0 z-10 flex items-center justify-center bg-black/30 px-4">
+    <div role="dialog" aria-modal="true" aria-labelledby="edit-emp-title" className="fixed inset-0 z-10 flex items-center justify-center bg-black/30 px-4">
       <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-lg">
-        <h2 className="mb-4 text-base font-semibold text-neutral-900">Edit {employee.name}</h2>
+        <h2 id="edit-emp-title" className="mb-4 text-base font-semibold text-neutral-900">Edit {employee.name}</h2>
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-neutral-500">Name</label>
+            <label htmlFor="edit-emp-name" className="mb-1 block text-xs font-medium text-neutral-500">Name</label>
             <input
+              id="edit-emp-name"
               required
               value={form.name ?? ""}
               onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
+              autoFocus
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-neutral-500">Designation</label>
+            <label htmlFor="edit-emp-designation" className="mb-1 block text-xs font-medium text-neutral-500">Designation</label>
             <input
+              id="edit-emp-designation"
               value={form.designation ?? ""}
               onChange={(e) => setForm((f) => ({ ...f, designation: e.target.value }))}
               className="w-full rounded-md border border-neutral-300 px-2 py-1.5 text-sm"
             />
           </div>
 
-          {error && <p className="text-sm text-status-rejected">{error}</p>}
+          {error && <p role="alert" className="text-sm text-status-rejected">{error}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -228,7 +252,7 @@ export default function AdminEmployeesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold text-neutral-900">Employee Directory</h1>
         <div className="flex items-center gap-2">
           <button
@@ -259,7 +283,7 @@ export default function AdminEmployeesPage() {
         </div>
       </div>
 
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <input
           placeholder="Search by name or email…"
           value={search}
@@ -267,7 +291,7 @@ export default function AdminEmployeesPage() {
             setSearch(e.target.value);
             setPage(1);
           }}
-          className="w-64 rounded-md border border-neutral-300 px-3 py-1.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+          className="w-full rounded-md border border-neutral-300 px-3 py-1.5 text-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 sm:w-64"
         />
         <select
           value={statusFilter}
@@ -283,8 +307,8 @@ export default function AdminEmployeesPage() {
         </select>
       </div>
 
-      <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
+        <table className="min-w-full text-sm">
           <thead className="bg-neutral-50 text-left text-xs font-medium uppercase tracking-wide text-neutral-500">
             <tr>
               <th className="px-4 py-2">Name</th>

@@ -76,7 +76,7 @@ export default function AdminDashboardPage() {
           <p className="text-sm text-neutral-500">No activity yet.</p>
         )}
         {auditPage && auditPage.items.length > 0 && (
-          <div className="overflow-hidden rounded-lg border border-neutral-200 bg-white">
+          <div className="overflow-x-auto rounded-lg border border-neutral-200 bg-white">
             <ul className="divide-y divide-neutral-100">
               {auditPage.items.map((item) => (
                 <li key={item.id} className="flex items-start justify-between px-4 py-2.5">

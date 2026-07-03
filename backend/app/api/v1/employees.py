@@ -13,7 +13,7 @@ router = APIRouter(prefix="/employees", tags=["employees"])
 
 # Employment fields PROF-04 reserves for HR Admin only — present in the
 # PATCH /employees/me body from a non-admin caller => 403.
-_EMPLOYMENT_FIELDS = {"designation", "department_id", "manager_id", "joining_date"}
+_EMPLOYMENT_FIELDS = {"designation", "department_id", "manager_id", "joining_date", "role", "status", "employee_code"}
 
 
 async def _get_profile_with_relations(db: AsyncSession, employee_id: str) -> Employee:
